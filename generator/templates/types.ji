@@ -30,8 +30,13 @@ func (arr {{ arr.ffi_class }}) Get(index int) {{ arr.element_field_type }} {
   if arr.{{ arr.ptr_field_pascal }} == 0 {
     panic("nil FFI array data pointer despite non-zero count")
   }
+  {% if arr.needs_element_builder %}
+  slice := unsafe.Slice((*{{ arr.element_field_type }}FFI)(unsafe.Pointer(arr.{{ arr.ptr_field_pascal }})), arr.Count)
+  return slice[index].Clone()
+  {% else %}
   slice := unsafe.Slice((*{{ arr.element_field_type }})(unsafe.Pointer(arr.{{ arr.ptr_field_pascal }})), arr.Count)
   return slice[index]
+  {% endif %}
 }
 
 func (arr {{ arr.ffi_class }}) Clone() []{{ arr.element_field_type }} {
@@ -41,10 +46,21 @@ func (arr {{ arr.ffi_class }}) Clone() []{{ arr.element_field_type }} {
   if arr.{{ arr.ptr_field_pascal }} == 0 {
     panic("nil FFI array data pointer despite non-zero count")
   }
+  {% if arr.needs_element_builder %}
+  // The native elements are FFI-layout structs whose strings and arrays point
+  // into memory the library frees after the call; deep-copy each one.
+  cDataSlice := unsafe.Slice((*{{ arr.element_field_type }}FFI)(unsafe.Pointer(arr.{{ arr.ptr_field_pascal }})), arr.Count)
+  result := make([]{{ arr.element_field_type }}, arr.Count)
+  for i := range cDataSlice {
+    result[i] = cDataSlice[i].Clone()
+  }
+  return result
+  {% else %}
   cDataSlice := unsafe.Slice((*{{ arr.element_field_type }})(unsafe.Pointer(arr.{{ arr.ptr_field_pascal }})), arr.Count)
   result := make([]{{ arr.element_field_type }}, arr.Count)
   copy(result, cDataSlice)
   return result
+  {% endif %}
 }
 
 func New{{ arr.array_class }}(arr []{{ arr.element_field_type }}) ({{ arr.ffi_class }}, func()) {

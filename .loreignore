@@ -27,6 +27,7 @@ lore_go/native/*
 !lore_go/native/native_windows.go
 !lore_go/native/native_test.go
 !lore_go/lore_test.go
+!lore_go/types/types_test.go
 !lore_go/cmd
 lore_go/cmd/fetch-lore-lib/version.go
 !lore_go/internal
