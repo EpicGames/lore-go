@@ -225,6 +225,12 @@ func (c LoreBranchId) String() string {
 
 // String returns the context as a lowercase hexadecimal string
 // Implements fmt.Stringer interface
+func (c LoreScopeId) String() string {
+	return hex.EncodeToString(c.Data[:])
+}
+
+// String returns the context as a lowercase hexadecimal string
+// Implements fmt.Stringer interface
 func (c LoreInstanceId) String() string {
 	return hex.EncodeToString(c.Data[:])
 }
@@ -303,6 +309,14 @@ type LoreBranchId LoreContext
 
 func (c LoreBranchId) Clone() LoreBranchId {
 	var result LoreBranchId
+	copy(result.Data[:], c.Data[:])
+	return result
+}
+
+type LoreScopeId LoreContext
+
+func (c LoreScopeId) Clone() LoreScopeId {
+	var result LoreScopeId
 	copy(result.Data[:], c.Data[:])
 	return result
 }

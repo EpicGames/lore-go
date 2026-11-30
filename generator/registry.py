@@ -36,6 +36,7 @@ SEED_CUSTOM_TYPES = [
     "lore_partition_t",
     "lore_address_t",
     "lore_branch_id_t",
+    "lore_scope_id_t",
     "lore_repository_id_t",
     "lore_instance_id_t",
     "lore_string_array_t",
@@ -148,4 +149,12 @@ def build_augmented(visitor):
         "event_array_types": detect_array_types(
             visitor.events, custom_types_set, use_ffi_map=False
         ),
+        # Several tags can share one data struct (e.g. all SCOPE_* tags carry
+        # lore_scope_event_data_t), so the struct can't be derived from the
+        # tag name. Union member names in lore_event_t are the lowercase tags.
+        "event_data_types": {
+            member_name.upper(): c_type
+            for c_type, member_name, _, _ in visitor.types.get("lore_event_t", [])
+            if c_type.endswith("_event_data_t")
+        },
     }

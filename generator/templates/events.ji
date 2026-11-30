@@ -127,9 +127,9 @@ func (arr {{ arr.ffi_class }}) Clone() []{{ arr.element_field_type }} {
 {% for enum_name, enum_values in symbols.enums.items() %}
   {% if enum_name == 'lore_event_tag_t' %}
     {% for value, number in enum_values %}
-        func (e *LoreEventFFI) as{{pascal_case(value.lower())}}EventDataFFI() *Lore{{pascal_case(value.lower())}}EventDataFFI {
+        func (e *LoreEventFFI) as{{pascal_case(value.lower())}}EventDataFFI() *{{pascal_case(event_data_types[value].removesuffix("_t"))}}FFI {
             unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
-            return (*Lore{{pascal_case(value.lower())}}EventDataFFI)(unionPtr)
+            return (*{{pascal_case(event_data_types[value].removesuffix("_t"))}}FFI)(unionPtr)
         }
     {% endfor %}
   {% endif %}
