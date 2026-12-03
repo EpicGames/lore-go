@@ -70,11 +70,74 @@ const (
 type LoreErrorCode int32
 
 const (
-	LoreErrorCode_NONE              LoreErrorCode = 0
-	LoreErrorCode_INVALID_ARGUMENTS LoreErrorCode = 3
-	LoreErrorCode_ADDRESS_NOT_FOUND LoreErrorCode = 80
-	LoreErrorCode_INTERNAL          LoreErrorCode = -1
-	LoreErrorCode_SLOW_DOWN         LoreErrorCode = 31
+	LoreErrorCode_NONE                         LoreErrorCode = 0
+	LoreErrorCode_INVALID_ARGUMENTS            LoreErrorCode = 3
+	LoreErrorCode_INVALID_PATH                 LoreErrorCode = 4
+	LoreErrorCode_INVALID_ADDRESS              LoreErrorCode = 5
+	LoreErrorCode_NOT_A_LINK                   LoreErrorCode = 6
+	LoreErrorCode_NOT_A_LAYER                  LoreErrorCode = 7
+	LoreErrorCode_INVALID_NODE_HIERARCHY       LoreErrorCode = 8
+	LoreErrorCode_NOT_SUPPORTED                LoreErrorCode = 9
+	LoreErrorCode_NOT_AUTHENTICATED            LoreErrorCode = 16
+	LoreErrorCode_NOT_AUTHORIZED               LoreErrorCode = 17
+	LoreErrorCode_TOKEN_NOT_FOUND              LoreErrorCode = 18
+	LoreErrorCode_WRITE_REQUIRED               LoreErrorCode = 19
+	LoreErrorCode_DISCONNECTED                 LoreErrorCode = 28
+	LoreErrorCode_NOT_CONNECTED                LoreErrorCode = 29
+	LoreErrorCode_MAINTENANCE                  LoreErrorCode = 30
+	LoreErrorCode_SLOW_DOWN                    LoreErrorCode = 31
+	LoreErrorCode_SERVICE_UNAVAILABLE          LoreErrorCode = 32
+	LoreErrorCode_CANCELLED                    LoreErrorCode = 33
+	LoreErrorCode_NOTHING_STAGED               LoreErrorCode = 40
+	LoreErrorCode_BRANCH_ADVANCED              LoreErrorCode = 41
+	LoreErrorCode_DIVERGENT                    LoreErrorCode = 42
+	LoreErrorCode_CONFLICT                     LoreErrorCode = 43
+	LoreErrorCode_LOCAL_MODIFICATIONS          LoreErrorCode = 44
+	LoreErrorCode_LOCK_NOT_OWNED               LoreErrorCode = 45
+	LoreErrorCode_IDENTICAL_METADATA           LoreErrorCode = 46
+	LoreErrorCode_DELETE_PROTECTED             LoreErrorCode = 47
+	LoreErrorCode_DELETE_CURRENT               LoreErrorCode = 48
+	LoreErrorCode_DELETE_DEFAULT               LoreErrorCode = 49
+	LoreErrorCode_MOUNTS_BUSY                  LoreErrorCode = 51
+	LoreErrorCode_LINK_DIVERGENT               LoreErrorCode = 52
+	LoreErrorCode_LINK_PINS_DIVERGE            LoreErrorCode = 53
+	LoreErrorCode_REPOSITORY_RENAME_INCOMPLETE LoreErrorCode = 54
+	LoreErrorCode_WOULD_BLOCK                  LoreErrorCode = 55
+	LoreErrorCode_ALREADY_LINKED               LoreErrorCode = 56
+	LoreErrorCode_BRANCH_ALREADY_EXISTS        LoreErrorCode = 57
+	LoreErrorCode_REPOSITORY_ALREADY_EXISTS    LoreErrorCode = 58
+	LoreErrorCode_ALREADY_EXISTS               LoreErrorCode = 59
+	LoreErrorCode_NOT_FOUND                    LoreErrorCode = 79
+	LoreErrorCode_ADDRESS_NOT_FOUND            LoreErrorCode = 80
+	LoreErrorCode_PAYLOAD_NOT_FOUND            LoreErrorCode = 81
+	LoreErrorCode_FILE_NOT_FOUND               LoreErrorCode = 82
+	LoreErrorCode_NODE_NOT_FOUND               LoreErrorCode = 83
+	LoreErrorCode_LINK_NOT_FOUND               LoreErrorCode = 84
+	LoreErrorCode_LINK_PATH_NOT_FOUND          LoreErrorCode = 85
+	LoreErrorCode_LAYER_NOT_FOUND              LoreErrorCode = 86
+	LoreErrorCode_BRANCH_NOT_FOUND             LoreErrorCode = 87
+	LoreErrorCode_REVISION_NOT_FOUND           LoreErrorCode = 88
+	LoreErrorCode_REPOSITORY_NOT_FOUND         LoreErrorCode = 89
+	LoreErrorCode_SHARED_STORE_NOT_FOUND       LoreErrorCode = 90
+	LoreErrorCode_LOCK_NOT_FOUND               LoreErrorCode = 91
+	LoreErrorCode_PLUGIN_NOT_FOUND             LoreErrorCode = 92
+	LoreErrorCode_MISSING_IDENTITY             LoreErrorCode = 110
+	LoreErrorCode_NO_REMOTE                    LoreErrorCode = 111
+	LoreErrorCode_PLUGIN_CONFIG_ERROR          LoreErrorCode = 112
+	LoreErrorCode_PLUGIN_INIT_ERROR            LoreErrorCode = 113
+	LoreErrorCode_OVERSIZED                    LoreErrorCode = 118
+	LoreErrorCode_MAX_HISTORY_SEARCH_DEPTH     LoreErrorCode = 119
+	LoreErrorCode_INEFFICIENT_COMPRESSION      LoreErrorCode = 120
+	LoreErrorCode_SHUT_DOWN                    LoreErrorCode = 193
+	LoreErrorCode_INTERNAL                     LoreErrorCode = -1
+)
+
+type LoreExternalRootState int32
+
+const (
+	LoreExternalRootState_AVAILABLE   LoreExternalRootState = 0
+	LoreExternalRootState_UNAVAILABLE LoreExternalRootState = 1
+	LoreExternalRootState_INTERRUPTED LoreExternalRootState = 2
 )
 
 type LoreFileAuditOutcome int32
@@ -115,6 +178,13 @@ const (
 	LoreRepositoryInstanceClonePhase_REGISTERING       LoreRepositoryInstanceClonePhase = 3
 )
 
+type LoreLinkPinResolution int32
+
+const (
+	LoreLinkPinResolution_MINE   LoreLinkPinResolution = 0
+	LoreLinkPinResolution_THEIRS LoreLinkPinResolution = 1
+)
+
 type LoreAuthMode int32
 
 const (
@@ -151,6 +221,8 @@ const (
 	LoreKeyType_REPOSITORY_ID         LoreKeyType = 5
 	LoreKeyType_INSTANCE              LoreKeyType = 6
 	LoreKeyType_RESOLVE               LoreKeyType = 7
+	LoreKeyType_SCOPE_METADATA        LoreKeyType = 8
+	LoreKeyType_SCOPE_ID              LoreKeyType = 9
 )
 
 type LoreNodeStagedAction int32
@@ -178,7 +250,6 @@ type LoreEventTag int32
 
 const (
 	LoreEventTag_PROGRESS                                       LoreEventTag = 0
-	LoreEventTag_ERROR                                          LoreEventTag = 1
 	LoreEventTag_COMPLETE                                       LoreEventTag = 2
 	LoreEventTag_METADATA                                       LoreEventTag = 3
 	LoreEventTag_LOG                                            LoreEventTag = 4
@@ -423,4 +494,19 @@ const (
 	LoreEventTag_REPOSITORY_INSTANCE_CLONE_BEGIN                LoreEventTag = 243
 	LoreEventTag_REPOSITORY_INSTANCE_CLONE_PROGRESS             LoreEventTag = 244
 	LoreEventTag_REPOSITORY_INSTANCE_CLONE_COMPLETE             LoreEventTag = 245
+	LoreEventTag_REVISION_GRAPH_BRANCH                          LoreEventTag = 246
+	LoreEventTag_REVISION_GRAPH_INSTANCE                        LoreEventTag = 247
+	LoreEventTag_REVISION_GRAPH_REVISION                        LoreEventTag = 248
+	LoreEventTag_REVISION_GRAPH_LOCATION_COMPLETE               LoreEventTag = 249
+	LoreEventTag_REVISION_GRAPH_BRANCH_METADATA                 LoreEventTag = 250
+	LoreEventTag_REVISION_GRAPH_BRANCH_SYNCED                   LoreEventTag = 251
+	LoreEventTag_BRANCH_MERGE_LINK_PIN_CONFLICT                 LoreEventTag = 252
+	LoreEventTag_BRANCH_MERGE_LINK_PIN_RESOLVED                 LoreEventTag = 253
+	LoreEventTag_STORAGE_PUT_STATS                              LoreEventTag = 254
+	LoreEventTag_REVISION_GRAPH_BRANCH_PUSHED                   LoreEventTag = 255
+	LoreEventTag_SCOPE_CREATE                                   LoreEventTag = 256
+	LoreEventTag_SCOPE_INFO                                     LoreEventTag = 257
+	LoreEventTag_SCOPE_RENAME                                   LoreEventTag = 258
+	LoreEventTag_SCOPE_ARCHIVE                                  LoreEventTag = 259
+	LoreEventTag_BRANCH_SCOPE                                   LoreEventTag = 260
 )

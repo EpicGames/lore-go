@@ -27,8 +27,8 @@ func (arr LoreTraceLocationArrayFFI) Get(index int) LoreTraceLocation {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreTraceLocation)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreTraceLocationFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreTraceLocationArrayFFI) Clone() []LoreTraceLocation {
@@ -38,9 +38,13 @@ func (arr LoreTraceLocationArrayFFI) Clone() []LoreTraceLocation {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreTraceLocation)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreTraceLocationFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreTraceLocation, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -152,8 +156,8 @@ func (arr LoreBranchPointArrayFFI) Get(index int) LoreBranchPoint {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreBranchPoint)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreBranchPointFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreBranchPointArrayFFI) Clone() []LoreBranchPoint {
@@ -163,9 +167,13 @@ func (arr LoreBranchPointArrayFFI) Clone() []LoreBranchPoint {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreBranchPoint)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreBranchPointFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreBranchPoint, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -218,8 +226,8 @@ func (arr LoreSharedStoreListItemArrayFFI) Get(index int) LoreSharedStoreListIte
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreSharedStoreListItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreSharedStoreListItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreSharedStoreListItemArrayFFI) Clone() []LoreSharedStoreListItem {
@@ -229,9 +237,13 @@ func (arr LoreSharedStoreListItemArrayFFI) Clone() []LoreSharedStoreListItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreSharedStoreListItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreSharedStoreListItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreSharedStoreListItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -402,8 +414,8 @@ func (arr LoreStoragePutItemArrayFFI) Get(index int) LoreStoragePutItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStoragePutItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStoragePutItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStoragePutItemArrayFFI) Clone() []LoreStoragePutItem {
@@ -413,9 +425,13 @@ func (arr LoreStoragePutItemArrayFFI) Clone() []LoreStoragePutItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStoragePutItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStoragePutItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStoragePutItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -468,8 +484,8 @@ func (arr LoreStorageGetItemArrayFFI) Get(index int) LoreStorageGetItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageGetItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageGetItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageGetItemArrayFFI) Clone() []LoreStorageGetItem {
@@ -479,9 +495,13 @@ func (arr LoreStorageGetItemArrayFFI) Clone() []LoreStorageGetItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageGetItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageGetItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageGetItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -534,8 +554,8 @@ func (arr LoreStorageGetResolvedItemArrayFFI) Get(index int) LoreStorageGetResol
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageGetResolvedItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageGetResolvedItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageGetResolvedItemArrayFFI) Clone() []LoreStorageGetResolvedItem {
@@ -545,9 +565,13 @@ func (arr LoreStorageGetResolvedItemArrayFFI) Clone() []LoreStorageGetResolvedIt
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageGetResolvedItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageGetResolvedItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageGetResolvedItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -600,8 +624,8 @@ func (arr LoreStoragePutResolvedItemArrayFFI) Get(index int) LoreStoragePutResol
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStoragePutResolvedItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStoragePutResolvedItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStoragePutResolvedItemArrayFFI) Clone() []LoreStoragePutResolvedItem {
@@ -611,9 +635,13 @@ func (arr LoreStoragePutResolvedItemArrayFFI) Clone() []LoreStoragePutResolvedIt
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStoragePutResolvedItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStoragePutResolvedItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStoragePutResolvedItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -666,8 +694,8 @@ func (arr LoreStorageGetMetadataItemArrayFFI) Get(index int) LoreStorageGetMetad
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageGetMetadataItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageGetMetadataItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageGetMetadataItemArrayFFI) Clone() []LoreStorageGetMetadataItem {
@@ -677,9 +705,13 @@ func (arr LoreStorageGetMetadataItemArrayFFI) Clone() []LoreStorageGetMetadataIt
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageGetMetadataItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageGetMetadataItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageGetMetadataItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -732,8 +764,8 @@ func (arr LoreStorageObliterateItemArrayFFI) Get(index int) LoreStorageObliterat
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageObliterateItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageObliterateItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageObliterateItemArrayFFI) Clone() []LoreStorageObliterateItem {
@@ -743,9 +775,13 @@ func (arr LoreStorageObliterateItemArrayFFI) Clone() []LoreStorageObliterateItem
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageObliterateItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageObliterateItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageObliterateItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -798,8 +834,8 @@ func (arr LoreStorageMutableLoadItemArrayFFI) Get(index int) LoreStorageMutableL
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageMutableLoadItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageMutableLoadItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageMutableLoadItemArrayFFI) Clone() []LoreStorageMutableLoadItem {
@@ -809,9 +845,13 @@ func (arr LoreStorageMutableLoadItemArrayFFI) Clone() []LoreStorageMutableLoadIt
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageMutableLoadItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageMutableLoadItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageMutableLoadItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -864,8 +904,8 @@ func (arr LoreStorageMutableStoreItemArrayFFI) Get(index int) LoreStorageMutable
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageMutableStoreItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageMutableStoreItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageMutableStoreItemArrayFFI) Clone() []LoreStorageMutableStoreItem {
@@ -875,9 +915,13 @@ func (arr LoreStorageMutableStoreItemArrayFFI) Clone() []LoreStorageMutableStore
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageMutableStoreItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageMutableStoreItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageMutableStoreItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -930,8 +974,8 @@ func (arr LoreStorageMutableCompareAndSwapItemArrayFFI) Get(index int) LoreStora
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageMutableCompareAndSwapItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageMutableCompareAndSwapItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageMutableCompareAndSwapItemArrayFFI) Clone() []LoreStorageMutableCompareAndSwapItem {
@@ -941,9 +985,13 @@ func (arr LoreStorageMutableCompareAndSwapItemArrayFFI) Clone() []LoreStorageMut
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageMutableCompareAndSwapItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageMutableCompareAndSwapItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageMutableCompareAndSwapItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -996,8 +1044,8 @@ func (arr LoreStorageMutableListItemArrayFFI) Get(index int) LoreStorageMutableL
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageMutableListItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageMutableListItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageMutableListItemArrayFFI) Clone() []LoreStorageMutableListItem {
@@ -1007,9 +1055,13 @@ func (arr LoreStorageMutableListItemArrayFFI) Clone() []LoreStorageMutableListIt
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageMutableListItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageMutableListItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageMutableListItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1062,8 +1114,8 @@ func (arr LoreStorageCopyItemArrayFFI) Get(index int) LoreStorageCopyItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageCopyItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageCopyItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageCopyItemArrayFFI) Clone() []LoreStorageCopyItem {
@@ -1073,9 +1125,13 @@ func (arr LoreStorageCopyItemArrayFFI) Clone() []LoreStorageCopyItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageCopyItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageCopyItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageCopyItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1128,8 +1184,8 @@ func (arr LoreStoragePutFileItemArrayFFI) Get(index int) LoreStoragePutFileItem 
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStoragePutFileItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStoragePutFileItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStoragePutFileItemArrayFFI) Clone() []LoreStoragePutFileItem {
@@ -1139,9 +1195,13 @@ func (arr LoreStoragePutFileItemArrayFFI) Clone() []LoreStoragePutFileItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStoragePutFileItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStoragePutFileItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStoragePutFileItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1194,8 +1254,8 @@ func (arr LoreStorageGetFileItemArrayFFI) Get(index int) LoreStorageGetFileItem 
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageGetFileItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageGetFileItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageGetFileItemArrayFFI) Clone() []LoreStorageGetFileItem {
@@ -1205,9 +1265,13 @@ func (arr LoreStorageGetFileItemArrayFFI) Clone() []LoreStorageGetFileItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageGetFileItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageGetFileItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageGetFileItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1260,8 +1324,8 @@ func (arr LoreStoragePutFileResolvedItemArrayFFI) Get(index int) LoreStoragePutF
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStoragePutFileResolvedItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStoragePutFileResolvedItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStoragePutFileResolvedItemArrayFFI) Clone() []LoreStoragePutFileResolvedItem {
@@ -1271,9 +1335,13 @@ func (arr LoreStoragePutFileResolvedItemArrayFFI) Clone() []LoreStoragePutFileRe
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStoragePutFileResolvedItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStoragePutFileResolvedItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStoragePutFileResolvedItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1326,8 +1394,8 @@ func (arr LoreStorageGetFileResolvedItemArrayFFI) Get(index int) LoreStorageGetF
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageGetFileResolvedItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageGetFileResolvedItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageGetFileResolvedItemArrayFFI) Clone() []LoreStorageGetFileResolvedItem {
@@ -1337,9 +1405,13 @@ func (arr LoreStorageGetFileResolvedItemArrayFFI) Clone() []LoreStorageGetFileRe
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageGetFileResolvedItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageGetFileResolvedItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageGetFileResolvedItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1392,8 +1464,8 @@ func (arr LoreStorageUploadItemArrayFFI) Get(index int) LoreStorageUploadItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreStorageUploadItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreStorageUploadItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreStorageUploadItemArrayFFI) Clone() []LoreStorageUploadItem {
@@ -1403,9 +1475,13 @@ func (arr LoreStorageUploadItemArrayFFI) Clone() []LoreStorageUploadItem {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreStorageUploadItem)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreStorageUploadItemFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreStorageUploadItem, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1458,8 +1534,8 @@ func (arr LoreRevisionTreeAddEntryArrayFFI) Get(index int) LoreRevisionTreeAddEn
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreRevisionTreeAddEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreRevisionTreeAddEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreRevisionTreeAddEntryArrayFFI) Clone() []LoreRevisionTreeAddEntry {
@@ -1469,9 +1545,13 @@ func (arr LoreRevisionTreeAddEntryArrayFFI) Clone() []LoreRevisionTreeAddEntry {
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreRevisionTreeAddEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRevisionTreeAddEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreRevisionTreeAddEntry, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1524,8 +1604,8 @@ func (arr LoreRevisionTreeDeleteEntryArrayFFI) Get(index int) LoreRevisionTreeDe
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreRevisionTreeDeleteEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreRevisionTreeDeleteEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreRevisionTreeDeleteEntryArrayFFI) Clone() []LoreRevisionTreeDeleteEntry {
@@ -1535,9 +1615,13 @@ func (arr LoreRevisionTreeDeleteEntryArrayFFI) Clone() []LoreRevisionTreeDeleteE
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreRevisionTreeDeleteEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRevisionTreeDeleteEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreRevisionTreeDeleteEntry, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1590,8 +1674,8 @@ func (arr LoreRevisionTreeModifyEntryArrayFFI) Get(index int) LoreRevisionTreeMo
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreRevisionTreeModifyEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreRevisionTreeModifyEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreRevisionTreeModifyEntryArrayFFI) Clone() []LoreRevisionTreeModifyEntry {
@@ -1601,9 +1685,13 @@ func (arr LoreRevisionTreeModifyEntryArrayFFI) Clone() []LoreRevisionTreeModifyE
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreRevisionTreeModifyEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRevisionTreeModifyEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreRevisionTreeModifyEntry, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1656,8 +1744,8 @@ func (arr LoreRevisionTreeMoveEntryArrayFFI) Get(index int) LoreRevisionTreeMove
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreRevisionTreeMoveEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreRevisionTreeMoveEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreRevisionTreeMoveEntryArrayFFI) Clone() []LoreRevisionTreeMoveEntry {
@@ -1667,9 +1755,13 @@ func (arr LoreRevisionTreeMoveEntryArrayFFI) Clone() []LoreRevisionTreeMoveEntry
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreRevisionTreeMoveEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRevisionTreeMoveEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreRevisionTreeMoveEntry, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1722,8 +1814,8 @@ func (arr LoreRevisionTreeMetadataSetEntryArrayFFI) Get(index int) LoreRevisionT
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreRevisionTreeMetadataSetEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreRevisionTreeMetadataSetEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreRevisionTreeMetadataSetEntryArrayFFI) Clone() []LoreRevisionTreeMetadataSetEntry {
@@ -1733,9 +1825,13 @@ func (arr LoreRevisionTreeMetadataSetEntryArrayFFI) Clone() []LoreRevisionTreeMe
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreRevisionTreeMetadataSetEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRevisionTreeMetadataSetEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreRevisionTreeMetadataSetEntry, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1788,8 +1884,8 @@ func (arr LoreRevisionTreeMetadataGetEntryArrayFFI) Get(index int) LoreRevisionT
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreRevisionTreeMetadataGetEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreRevisionTreeMetadataGetEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreRevisionTreeMetadataGetEntryArrayFFI) Clone() []LoreRevisionTreeMetadataGetEntry {
@@ -1799,9 +1895,13 @@ func (arr LoreRevisionTreeMetadataGetEntryArrayFFI) Clone() []LoreRevisionTreeMe
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreRevisionTreeMetadataGetEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRevisionTreeMetadataGetEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreRevisionTreeMetadataGetEntry, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1854,8 +1954,8 @@ func (arr LoreRevisionTreeMetadataClearEntryArrayFFI) Get(index int) LoreRevisio
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreRevisionTreeMetadataClearEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreRevisionTreeMetadataClearEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreRevisionTreeMetadataClearEntryArrayFFI) Clone() []LoreRevisionTreeMetadataClearEntry {
@@ -1865,9 +1965,13 @@ func (arr LoreRevisionTreeMetadataClearEntryArrayFFI) Clone() []LoreRevisionTree
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreRevisionTreeMetadataClearEntry)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRevisionTreeMetadataClearEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreRevisionTreeMetadataClearEntry, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -1897,6 +2001,76 @@ func NewLoreRevisionTreeMetadataClearEntryArray(arr []LoreRevisionTreeMetadataCl
 	}
 
 	return LoreRevisionTreeMetadataClearEntryArrayFFI{
+		Ptr:   arrayPtr,
+		Count: uint64(len(arr)),
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchMetadataEntryArrayFFI struct {
+	Ptr   uintptr
+	Count uint64
+}
+
+type LoreRevisionGraphBranchMetadataEntryArray = []LoreRevisionGraphBranchMetadataEntry
+
+func (arr LoreRevisionGraphBranchMetadataEntryArrayFFI) Len() int {
+	return int(arr.Count)
+}
+
+func (arr LoreRevisionGraphBranchMetadataEntryArrayFFI) Get(index int) LoreRevisionGraphBranchMetadataEntry {
+	if index < 0 || index >= int(arr.Count) {
+		panic(fmt.Sprintf("index out of bounds: %d (len=%d)", index, arr.Count))
+	}
+	if arr.Ptr == 0 {
+		panic("nil FFI array data pointer despite non-zero count")
+	}
+	slice := unsafe.Slice((*LoreRevisionGraphBranchMetadataEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
+}
+
+func (arr LoreRevisionGraphBranchMetadataEntryArrayFFI) Clone() []LoreRevisionGraphBranchMetadataEntry {
+	if arr.Count == 0 {
+		return nil
+	}
+	if arr.Ptr == 0 {
+		panic("nil FFI array data pointer despite non-zero count")
+	}
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRevisionGraphBranchMetadataEntryFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	result := make([]LoreRevisionGraphBranchMetadataEntry, arr.Count)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
+	return result
+}
+
+func NewLoreRevisionGraphBranchMetadataEntryArray(arr []LoreRevisionGraphBranchMetadataEntry) (LoreRevisionGraphBranchMetadataEntryArrayFFI, func()) {
+	if len(arr) == 0 {
+		return LoreRevisionGraphBranchMetadataEntryArrayFFI{Ptr: 0, Count: 0}, func() {}
+	}
+
+	// Element type has separate Go and FFI representations; convert each item
+	// through its NewXxx() builder so the FFI buffer contains FFI-layout structs.
+	ffiArray := make([]LoreRevisionGraphBranchMetadataEntryFFI, len(arr))
+	cleanups := make([]func(), len(arr))
+	for i := range arr {
+		ffiArray[i], cleanups[i] = NewLoreRevisionGraphBranchMetadataEntry(arr[i])
+	}
+
+	// Pin the buffer so it can be neither moved nor freed while the call is in flight.
+	var pinner runtime.Pinner
+	pinner.Pin(&ffiArray[0])
+	arrayPtr := uintptr(unsafe.Pointer(&ffiArray[0]))
+
+	cleanup := func() {
+		for _, c := range cleanups {
+			c()
+		}
+		pinner.Unpin()
+	}
+
+	return LoreRevisionGraphBranchMetadataEntryArrayFFI{
 		Ptr:   arrayPtr,
 		Count: uint64(len(arr)),
 	}, cleanup
@@ -1953,7 +2127,8 @@ func (e *LoreTraceLocationFFI) Clone() LoreTraceLocation {
 }
 
 type LoreErrorDetailFFI struct {
-	/* The error's error code. `0` on success; `-1` for an internal error. */
+	/* The error's code, a `lore_error_code_t` value: `0` on success, `-1` for an internal
+	error. */
 	ErrorCode int32
 	/* The error message, taken from the error's `Display` output. Empty on
 	success. */
@@ -1964,7 +2139,8 @@ type LoreErrorDetailFFI struct {
 }
 
 type LoreErrorDetail struct {
-	/* The error's error code. `0` on success; `-1` for an internal error. */
+	/* The error's code, a `lore_error_code_t` value: `0` on success, `-1` for an internal
+	error. */
 	ErrorCode int32
 	/* The error message, taken from the error's `Display` output. Empty on
 	success. */
@@ -2507,9 +2683,9 @@ type LoreSharedStoreListItemFFI struct {
 	RemoteUrl LoreString
 	/* Path to the shared store on disk. */
 	StorePath LoreString
-	/* Paths to instances using the shared store */
+	/* Paths to instances using the shared store, empty for a store listed without its instances. */
 	InstancePaths LoreStringArrayFFI
-	/* Ids of instances using the shared store */
+	/* Ids of instances using the shared store, empty for a store listed without its instances. */
 	InstanceIds LoreInstanceIdArrayFFI
 }
 
@@ -2518,9 +2694,9 @@ type LoreSharedStoreListItem struct {
 	RemoteUrl string
 	/* Path to the shared store on disk. */
 	StorePath string
-	/* Paths to instances using the shared store */
+	/* Paths to instances using the shared store, empty for a store listed without its instances. */
 	InstancePaths []string
-	/* Ids of instances using the shared store */
+	/* Ids of instances using the shared store, empty for a store listed without its instances. */
 	InstanceIds LoreInstanceIdArray
 }
 
@@ -2681,8 +2857,8 @@ type LoreFragmentStatsDataFFI struct {
 	/* Stored payload bytes of `fragmentlists`. */
 	FragmentlistPayloadBytes uint64
 	/* Of `fragments_processed`, those that needed no payload, so none was
-	prepared: the remote duplicated an association for them and the write did
-	not ask for the payload to be cached locally. */
+	prepared: the remote duplicated an association for them or already held
+	them, and the write did not ask for the payload to be cached locally. */
 	NoPayloadFragments uint64
 	/* Content bytes `no_payload_fragments` stand for. */
 	NoPayloadContentBytes uint64
@@ -2716,6 +2892,16 @@ type LoreFragmentStatsDataFFI struct {
 	Their payloads also count toward `local_payload_writes`, which does not
 	distinguish them from payloads kept locally by request. */
 	RemoteUploadFailed uint64
+	/* Of `fragments_processed`, those the remote was asked about before their
+	payload was prepared, the write having asked for that (`remote_query`). */
+	RemoteQueries uint64
+	/* Of `remote_queries`, those the remote already held under this very
+	address, so no payload was sent for them. They count toward
+	`remote_already_durable` too. */
+	RemoteQueryHits uint64
+	/* Payload bytes the remote holds for `remote_query_hits`, which the write
+	did not send. */
+	RemoteQueryUnsentBytes uint64
 }
 
 type LoreFragmentStatsData struct {
@@ -2745,8 +2931,8 @@ type LoreFragmentStatsData struct {
 	/* Stored payload bytes of `fragmentlists`. */
 	FragmentlistPayloadBytes uint64
 	/* Of `fragments_processed`, those that needed no payload, so none was
-	prepared: the remote duplicated an association for them and the write did
-	not ask for the payload to be cached locally. */
+	prepared: the remote duplicated an association for them or already held
+	them, and the write did not ask for the payload to be cached locally. */
 	NoPayloadFragments uint64
 	/* Content bytes `no_payload_fragments` stand for. */
 	NoPayloadContentBytes uint64
@@ -2780,6 +2966,16 @@ type LoreFragmentStatsData struct {
 	Their payloads also count toward `local_payload_writes`, which does not
 	distinguish them from payloads kept locally by request. */
 	RemoteUploadFailed uint64
+	/* Of `fragments_processed`, those the remote was asked about before their
+	payload was prepared, the write having asked for that (`remote_query`). */
+	RemoteQueries uint64
+	/* Of `remote_queries`, those the remote already held under this very
+	address, so no payload was sent for them. They count toward
+	`remote_already_durable` too. */
+	RemoteQueryHits uint64
+	/* Payload bytes the remote holds for `remote_query_hits`, which the write
+	did not send. */
+	RemoteQueryUnsentBytes uint64
 }
 
 func NewLoreFragmentStatsData(opts LoreFragmentStatsData) (LoreFragmentStatsDataFFI, func()) {
@@ -2812,6 +3008,9 @@ func NewLoreFragmentStatsData(opts LoreFragmentStatsData) (LoreFragmentStatsData
 		RemoteAlreadyDurable:     opts.RemoteAlreadyDurable,
 		LocalOnlyWrites:          opts.LocalOnlyWrites,
 		RemoteUploadFailed:       opts.RemoteUploadFailed,
+		RemoteQueries:            opts.RemoteQueries,
+		RemoteQueryHits:          opts.RemoteQueryHits,
+		RemoteQueryUnsentBytes:   opts.RemoteQueryUnsentBytes,
 	}, cleanup
 }
 
@@ -2841,6 +3040,63 @@ func (e *LoreFragmentStatsDataFFI) Clone() LoreFragmentStatsData {
 		RemoteAlreadyDurable:     e.RemoteAlreadyDurable,
 		LocalOnlyWrites:          e.LocalOnlyWrites,
 		RemoteUploadFailed:       e.RemoteUploadFailed,
+		RemoteQueries:            e.RemoteQueries,
+		RemoteQueryHits:          e.RemoteQueryHits,
+		RemoteQueryUnsentBytes:   e.RemoteQueryUnsentBytes,
+	}
+}
+
+type LoreLinkPinSideDataFFI struct {
+	/* The branch the row resolves to. */
+	Branch LoreBranchId
+	/* The revision the row pins. */
+	Revision LoreHash
+	/* The row's flags: `1` where the link does not follow the parent's branches. */
+	Flags uint32
+	/* The path in the linked repository the row mounts, empty when it cannot be read. */
+	SourcePath LoreString
+	/* Message of the revision the row pins, empty when it cannot be read. */
+	Message LoreString
+}
+
+type LoreLinkPinSideData struct {
+	/* The branch the row resolves to. */
+	Branch LoreBranchId
+	/* The revision the row pins. */
+	Revision LoreHash
+	/* The row's flags: `1` where the link does not follow the parent's branches. */
+	Flags uint32
+	/* The path in the linked repository the row mounts, empty when it cannot be read. */
+	SourcePath string
+	/* Message of the revision the row pins, empty when it cannot be read. */
+	Message string
+}
+
+func NewLoreLinkPinSideData(opts LoreLinkPinSideData) (LoreLinkPinSideDataFFI, func()) {
+	valSourcePath, cleanupSourcePath := NewLoreString(opts.SourcePath)
+	valMessage, cleanupMessage := NewLoreString(opts.Message)
+
+	cleanup := func() {
+		cleanupSourcePath()
+		cleanupMessage()
+	}
+
+	return LoreLinkPinSideDataFFI{
+		Branch:     opts.Branch,
+		Revision:   opts.Revision,
+		Flags:      opts.Flags,
+		SourcePath: valSourcePath,
+		Message:    valMessage,
+	}, cleanup
+}
+
+func (e *LoreLinkPinSideDataFFI) Clone() LoreLinkPinSideData {
+	return LoreLinkPinSideData{
+		Branch:     e.Branch,
+		Revision:   e.Revision,
+		Flags:      e.Flags,
+		SourcePath: e.SourcePath.Clone(),
+		Message:    e.Message.Clone(),
 	}
 }
 
@@ -2911,6 +3167,16 @@ type LoreStoragePutItemFFI struct {
 	RemoteWrite uint8
 	/* Tag the fragment with `PayloadLocalCachePriority` so future remote reads always cache it locally */
 	LocalCache uint8
+	/* Ask the remote whether it already holds each fragment at its exact address before
+	compressing and uploading it, and upload none it holds. With `local_cache`, a fragment the
+	remote holds is still compressed for the local copy, and only its upload is spared. Costs a
+	round trip per fragment the local store does not know as stored remotely. A fragment it
+	knows under another context the remote holds is copied from there first, and asked about
+	only if the remote refuses the copy. Takes effect only where `remote_write` does. The field
+	sits in what was padding, so zero the whole item with `memset`, or give it static storage,
+	before setting its fields: a non-zero padding byte from a caller built against an older
+	header turns the query on */
+	RemoteQuery uint8
 	/* Leaf fragment size cap for large buffers; `0` lets `write_content` choose. Ignored
 	for buffers under `FRAGMENT_SIZE_THRESHOLD` */
 	FixedSizeChunk uint64
@@ -2929,6 +3195,16 @@ type LoreStoragePutItem struct {
 	RemoteWrite bool
 	/* Tag the fragment with `PayloadLocalCachePriority` so future remote reads always cache it locally */
 	LocalCache bool
+	/* Ask the remote whether it already holds each fragment at its exact address before
+	compressing and uploading it, and upload none it holds. With `local_cache`, a fragment the
+	remote holds is still compressed for the local copy, and only its upload is spared. Costs a
+	round trip per fragment the local store does not know as stored remotely. A fragment it
+	knows under another context the remote holds is copied from there first, and asked about
+	only if the remote refuses the copy. Takes effect only where `remote_write` does. The field
+	sits in what was padding, so zero the whole item with `memset`, or give it static storage,
+	before setting its fields: a non-zero padding byte from a caller built against an older
+	header turns the query on */
+	RemoteQuery bool
 	/* Leaf fragment size cap for large buffers; `0` lets `write_content` choose. Ignored
 	for buffers under `FRAGMENT_SIZE_THRESHOLD` */
 	FixedSizeChunk uint64
@@ -2938,11 +3214,13 @@ func NewLoreStoragePutItem(opts LoreStoragePutItem) (LoreStoragePutItemFFI, func
 	valData, cleanupData := NewLoreBytes(opts.Data)
 	valRemoteWrite, cleanupRemoteWrite := Newuint8(opts.RemoteWrite)
 	valLocalCache, cleanupLocalCache := Newuint8(opts.LocalCache)
+	valRemoteQuery, cleanupRemoteQuery := Newuint8(opts.RemoteQuery)
 
 	cleanup := func() {
 		cleanupData()
 		cleanupRemoteWrite()
 		cleanupLocalCache()
+		cleanupRemoteQuery()
 	}
 
 	return LoreStoragePutItemFFI{
@@ -2952,6 +3230,7 @@ func NewLoreStoragePutItem(opts LoreStoragePutItem) (LoreStoragePutItemFFI, func
 		Data:           valData,
 		RemoteWrite:    valRemoteWrite,
 		LocalCache:     valLocalCache,
+		RemoteQuery:    valRemoteQuery,
 		FixedSizeChunk: opts.FixedSizeChunk,
 	}, cleanup
 }
@@ -2964,6 +3243,7 @@ func (e *LoreStoragePutItemFFI) Clone() LoreStoragePutItem {
 		Data:           e.Data.Clone(),
 		RemoteWrite:    e.RemoteWrite != 0,
 		LocalCache:     e.LocalCache != 0,
+		RemoteQuery:    e.RemoteQuery != 0,
 		FixedSizeChunk: e.FixedSizeChunk,
 	}
 }
@@ -3017,8 +3297,10 @@ type LoreStorageGetItemFFI struct {
 	that fails partway reports the failure on `GET_ITEM_COMPLETE` rather than ending short
 	with a success code */
 	Streaming uint8
-	/* Cache fetched bytes back to the local store even without the producer's
-	`PayloadLocalCachePriority` hint */
+	/* Cache fetched bytes in the local store, as they always are for a fragment written with
+	`PayloadLocalCachePriority` or one of revision state. A fetched fragment whose bytes are not
+	cached is still written to the local store as an entry without its payload, so a put of
+	the same content uploads nothing. Either is marked stored durable */
 	LocalCache uint8
 	/* Writable buffer receiving the requested range, `len` stating its capacity. Zero-initialized
 	selects `GET_DATA` delivery.
@@ -3047,8 +3329,10 @@ type LoreStorageGetItem struct {
 	that fails partway reports the failure on `GET_ITEM_COMPLETE` rather than ending short
 	with a success code */
 	Streaming bool
-	/* Cache fetched bytes back to the local store even without the producer's
-	`PayloadLocalCachePriority` hint */
+	/* Cache fetched bytes in the local store, as they always are for a fragment written with
+	`PayloadLocalCachePriority` or one of revision state. A fetched fragment whose bytes are not
+	cached is still written to the local store as an entry without its payload, so a put of
+	the same content uploads nothing. Either is marked stored durable */
 	LocalCache bool
 	/* Writable buffer receiving the requested range, `len` stating its capacity. Zero-initialized
 	selects `GET_DATA` delivery.
@@ -3113,13 +3397,16 @@ type LoreStorageGetResolvedItemFFI struct {
 	partway reports the failure on `GET_ITEM_COMPLETE` rather than ending short with a
 	success code */
 	Streaming uint8
-	/* Cache fetched bytes back to the local store even without the producer's
-	`PayloadLocalCachePriority` hint */
+	/* Cache fetched bytes in the local store, as they always are for a fragment written with
+	`PayloadLocalCachePriority` or one of revision state. A fetched fragment whose bytes are not
+	cached is still written to the local store as an entry without its payload, so a put of
+	the same content uploads nothing. Either is marked stored durable */
 	LocalCache uint8
 	/* Deliver one `GET_FRAGMENT` per leaf fragment in content order in place of `GET_DATA`, each
 	carrying the leaf's fragment and its payload as stored, with `streaming` ignored. No leaf
-	is expanded or checked against its hash. An item with `data_out` supplied rejects with
-	`INVALID_ARGUMENTS` */
+	is expanded or checked against its hash. A hole of the content arrives as a `GET_FRAGMENT`
+	whose fragment has a `size_payload` of zero and no payload, covering `size_content` bytes
+	that read as zeros. An item with `data_out` supplied rejects with `INVALID_ARGUMENTS` */
 	Fragments uint8
 	/* Writable buffer receiving the content, `len` stating its capacity. Zero-initialized selects
 	delivery in events.
@@ -3148,13 +3435,16 @@ type LoreStorageGetResolvedItem struct {
 	partway reports the failure on `GET_ITEM_COMPLETE` rather than ending short with a
 	success code */
 	Streaming bool
-	/* Cache fetched bytes back to the local store even without the producer's
-	`PayloadLocalCachePriority` hint */
+	/* Cache fetched bytes in the local store, as they always are for a fragment written with
+	`PayloadLocalCachePriority` or one of revision state. A fetched fragment whose bytes are not
+	cached is still written to the local store as an entry without its payload, so a put of
+	the same content uploads nothing. Either is marked stored durable */
 	LocalCache bool
 	/* Deliver one `GET_FRAGMENT` per leaf fragment in content order in place of `GET_DATA`, each
 	carrying the leaf's fragment and its payload as stored, with `streaming` ignored. No leaf
-	is expanded or checked against its hash. An item with `data_out` supplied rejects with
-	`INVALID_ARGUMENTS` */
+	is expanded or checked against its hash. A hole of the content arrives as a `GET_FRAGMENT`
+	whose fragment has a `size_payload` of zero and no payload, covering `size_content` bytes
+	that read as zeros. An item with `data_out` supplied rejects with `INVALID_ARGUMENTS` */
 	Fragments bool
 	/* Writable buffer receiving the content, `len` stating its capacity. Zero-initialized selects
 	delivery in events.
@@ -3223,6 +3513,16 @@ type LoreStoragePutResolvedItemFFI struct {
 	/* Tag the fragment with `PayloadLocalCachePriority` so future remote reads always cache it
 	locally */
 	LocalCache uint8
+	/* Ask the remote whether it already holds each fragment at its exact address before
+	compressing and uploading it, and upload none it holds. With `local_cache`, a fragment the
+	remote holds is still compressed for the local copy, and only its upload is spared. Costs a
+	round trip per fragment the local store does not know as stored remotely. A fragment it
+	knows under another context the remote holds is copied from there first, and asked about
+	only if the remote refuses the copy. Takes effect only where `remote_write` does. The field
+	sits in what was padding, so zero the whole item with `memset`, or give it static storage,
+	before setting its fields: a non-zero padding byte from a caller built against an older
+	header turns the query on */
+	RemoteQuery uint8
 	/* Leaf fragment size cap for large buffers; `0` lets the writer choose. Ignored for buffers
 	under `FRAGMENT_SIZE_THRESHOLD` */
 	FixedSizeChunk uint64
@@ -3247,6 +3547,16 @@ type LoreStoragePutResolvedItem struct {
 	/* Tag the fragment with `PayloadLocalCachePriority` so future remote reads always cache it
 	locally */
 	LocalCache bool
+	/* Ask the remote whether it already holds each fragment at its exact address before
+	compressing and uploading it, and upload none it holds. With `local_cache`, a fragment the
+	remote holds is still compressed for the local copy, and only its upload is spared. Costs a
+	round trip per fragment the local store does not know as stored remotely. A fragment it
+	knows under another context the remote holds is copied from there first, and asked about
+	only if the remote refuses the copy. Takes effect only where `remote_write` does. The field
+	sits in what was padding, so zero the whole item with `memset`, or give it static storage,
+	before setting its fields: a non-zero padding byte from a caller built against an older
+	header turns the query on */
+	RemoteQuery bool
 	/* Leaf fragment size cap for large buffers; `0` lets the writer choose. Ignored for buffers
 	under `FRAGMENT_SIZE_THRESHOLD` */
 	FixedSizeChunk uint64
@@ -3256,11 +3566,13 @@ func NewLoreStoragePutResolvedItem(opts LoreStoragePutResolvedItem) (LoreStorage
 	valData, cleanupData := NewLoreBytes(opts.Data)
 	valRemoteWrite, cleanupRemoteWrite := Newuint8(opts.RemoteWrite)
 	valLocalCache, cleanupLocalCache := Newuint8(opts.LocalCache)
+	valRemoteQuery, cleanupRemoteQuery := Newuint8(opts.RemoteQuery)
 
 	cleanup := func() {
 		cleanupData()
 		cleanupRemoteWrite()
 		cleanupLocalCache()
+		cleanupRemoteQuery()
 	}
 
 	return LoreStoragePutResolvedItemFFI{
@@ -3271,6 +3583,7 @@ func NewLoreStoragePutResolvedItem(opts LoreStoragePutResolvedItem) (LoreStorage
 		Data:           valData,
 		RemoteWrite:    valRemoteWrite,
 		LocalCache:     valLocalCache,
+		RemoteQuery:    valRemoteQuery,
 		FixedSizeChunk: opts.FixedSizeChunk,
 	}, cleanup
 }
@@ -3284,6 +3597,7 @@ func (e *LoreStoragePutResolvedItemFFI) Clone() LoreStoragePutResolvedItem {
 		Data:           e.Data.Clone(),
 		RemoteWrite:    e.RemoteWrite != 0,
 		LocalCache:     e.LocalCache != 0,
+		RemoteQuery:    e.RemoteQuery != 0,
 		FixedSizeChunk: e.FixedSizeChunk,
 	}
 }
@@ -3620,6 +3934,38 @@ type LoreStoragePutFileItemFFI struct {
 	RemoteWrite uint8
 	/* Tag the resulting fragment with `PayloadLocalCachePriority` so future remote reads always cache it locally */
 	LocalCache uint8
+	/* Ask the remote whether it already holds each fragment at its exact address before
+	compressing and uploading it, and upload none it holds. With `local_cache`, a fragment the
+	remote holds is still compressed for the local copy, and only its upload is spared. Costs a
+	round trip per fragment the local store does not know as stored remotely. A fragment it
+	knows under another context the remote holds is copied from there first, and asked about
+	only if the remote refuses the copy. Takes effect only where `remote_write` does. The field
+	sits in what was padding, so zero the whole item with `memset`, or give it static storage,
+	before setting its fields: a non-zero padding byte from a caller built against an older
+	header turns the query on */
+	RemoteQuery uint8
+	/* Read only the ranges of the file the file system holds data for, and store each hole between
+	them as a hole in the fragment list: never read, hashed or stored. A hole is a range holding
+	no data, never written, or allocated and never written (an unwritten extent), as the file
+	system's extent map tells on Linux and `SEEK_DATA` on macOS, each with the file synced
+	first. APFS allocates a hole of under 16 MiB beside data as zeros when it writes that data
+	out, so such a range is data there. On Windows, on NTFS, everything at or past the
+	file's valid data length was never written and is a hole, in a file that is sparse or not;
+	below it, and on any other file system, a hole is a range a sparse file leaves unallocated,
+	and every allocated range is data. Where the put cannot write the file's data out first, as
+	for a read-only file or while another handle to it shares no write access, the whole file
+	is data, with no hole, and so is a file whose data its file system may keep elsewhere until
+	it is read, as a cloud placeholder, an offline file or one behind a reparse point. Without
+	this field the file is read whole, and nothing here applies.
+	Zeros written to the file are data and stored as such: a file with a hole and the same file
+	with zeros written over it get different addresses, unless the file system itself leaves
+	those zeros unallocated, as NTFS can for a small write of zeros alone in an allocation unit
+	of a sparse file: then they are a hole. A file larger than one fragment that has holes gets
+	a different address than it gets without this; one without holes gets the same.
+	`lore_storage_get_file` leaves each hole unwritten, a hole of the file it writes. The field
+	sits in what was padding, after `remote_query`, so zero the whole item before setting its
+	fields, as for `remote_query` */
+	SkipHoles uint8
 	/* Leaf fragment size cap for large files; `0` lets `write_content` choose */
 	FixedSizeChunk uint64
 }
@@ -3638,6 +3984,38 @@ type LoreStoragePutFileItem struct {
 	RemoteWrite bool
 	/* Tag the resulting fragment with `PayloadLocalCachePriority` so future remote reads always cache it locally */
 	LocalCache bool
+	/* Ask the remote whether it already holds each fragment at its exact address before
+	compressing and uploading it, and upload none it holds. With `local_cache`, a fragment the
+	remote holds is still compressed for the local copy, and only its upload is spared. Costs a
+	round trip per fragment the local store does not know as stored remotely. A fragment it
+	knows under another context the remote holds is copied from there first, and asked about
+	only if the remote refuses the copy. Takes effect only where `remote_write` does. The field
+	sits in what was padding, so zero the whole item with `memset`, or give it static storage,
+	before setting its fields: a non-zero padding byte from a caller built against an older
+	header turns the query on */
+	RemoteQuery bool
+	/* Read only the ranges of the file the file system holds data for, and store each hole between
+	them as a hole in the fragment list: never read, hashed or stored. A hole is a range holding
+	no data, never written, or allocated and never written (an unwritten extent), as the file
+	system's extent map tells on Linux and `SEEK_DATA` on macOS, each with the file synced
+	first. APFS allocates a hole of under 16 MiB beside data as zeros when it writes that data
+	out, so such a range is data there. On Windows, on NTFS, everything at or past the
+	file's valid data length was never written and is a hole, in a file that is sparse or not;
+	below it, and on any other file system, a hole is a range a sparse file leaves unallocated,
+	and every allocated range is data. Where the put cannot write the file's data out first, as
+	for a read-only file or while another handle to it shares no write access, the whole file
+	is data, with no hole, and so is a file whose data its file system may keep elsewhere until
+	it is read, as a cloud placeholder, an offline file or one behind a reparse point. Without
+	this field the file is read whole, and nothing here applies.
+	Zeros written to the file are data and stored as such: a file with a hole and the same file
+	with zeros written over it get different addresses, unless the file system itself leaves
+	those zeros unallocated, as NTFS can for a small write of zeros alone in an allocation unit
+	of a sparse file: then they are a hole. A file larger than one fragment that has holes gets
+	a different address than it gets without this; one without holes gets the same.
+	`lore_storage_get_file` leaves each hole unwritten, a hole of the file it writes. The field
+	sits in what was padding, after `remote_query`, so zero the whole item before setting its
+	fields, as for `remote_query` */
+	SkipHoles bool
 	/* Leaf fragment size cap for large files; `0` lets `write_content` choose */
 	FixedSizeChunk uint64
 }
@@ -3646,11 +4024,15 @@ func NewLoreStoragePutFileItem(opts LoreStoragePutFileItem) (LoreStoragePutFileI
 	valPath, cleanupPath := NewLoreString(opts.Path)
 	valRemoteWrite, cleanupRemoteWrite := Newuint8(opts.RemoteWrite)
 	valLocalCache, cleanupLocalCache := Newuint8(opts.LocalCache)
+	valRemoteQuery, cleanupRemoteQuery := Newuint8(opts.RemoteQuery)
+	valSkipHoles, cleanupSkipHoles := Newuint8(opts.SkipHoles)
 
 	cleanup := func() {
 		cleanupPath()
 		cleanupRemoteWrite()
 		cleanupLocalCache()
+		cleanupRemoteQuery()
+		cleanupSkipHoles()
 	}
 
 	return LoreStoragePutFileItemFFI{
@@ -3660,6 +4042,8 @@ func NewLoreStoragePutFileItem(opts LoreStoragePutFileItem) (LoreStoragePutFileI
 		Path:           valPath,
 		RemoteWrite:    valRemoteWrite,
 		LocalCache:     valLocalCache,
+		RemoteQuery:    valRemoteQuery,
+		SkipHoles:      valSkipHoles,
 		FixedSizeChunk: opts.FixedSizeChunk,
 	}, cleanup
 }
@@ -3672,6 +4056,8 @@ func (e *LoreStoragePutFileItemFFI) Clone() LoreStoragePutFileItem {
 		Path:           e.Path.Clone(),
 		RemoteWrite:    e.RemoteWrite != 0,
 		LocalCache:     e.LocalCache != 0,
+		RemoteQuery:    e.RemoteQuery != 0,
+		SkipHoles:      e.SkipHoles != 0,
 		FixedSizeChunk: e.FixedSizeChunk,
 	}
 }
@@ -3683,8 +4069,8 @@ type LoreStorageGetFileItemFFI struct {
 	Partition LorePartition
 	/* Content address to read; `hash == Hash::default()` truncates `path` to zero bytes */
 	Address LoreAddress
-	/* Destination path; empty rejects with `INVALID_ARGUMENTS`. Multi-fragment writes
-	stage via `<path>.loretmp` then atomically rename */
+	/* Destination path, which takes one get at a time; empty rejects with `INVALID_ARGUMENTS`.
+	Multi-fragment writes go through `<path>.loretmp`, renamed into place atomically */
 	Path LoreString
 	/* First content byte to write, counted from the start of the decompressed content.
 	Past the end of the content rejects with `INVALID_ARGUMENTS` */
@@ -3692,7 +4078,11 @@ type LoreStorageGetFileItemFFI struct {
 	/* Content bytes to write from `offset`; `0` writes to the end. The file holds exactly the
 	requested range starting at its own first byte, and is sized to it */
 	Length uint64
-	/* Cache fetched fragments back to the local store, not just write them to `path` */
+	/* Cache fetched fragments in the local store, not just write them to `path`, as they always
+	are for a fragment written with `PayloadLocalCachePriority` or one of revision state. A
+	fetched fragment that is not cached is still written to the local store as an entry
+	without its payload, so a put of the same content uploads nothing. Either is marked stored
+	durable */
 	LocalCache uint8
 }
 
@@ -3703,8 +4093,8 @@ type LoreStorageGetFileItem struct {
 	Partition LorePartition
 	/* Content address to read; `hash == Hash::default()` truncates `path` to zero bytes */
 	Address LoreAddress
-	/* Destination path; empty rejects with `INVALID_ARGUMENTS`. Multi-fragment writes
-	stage via `<path>.loretmp` then atomically rename */
+	/* Destination path, which takes one get at a time; empty rejects with `INVALID_ARGUMENTS`.
+	Multi-fragment writes go through `<path>.loretmp`, renamed into place atomically */
 	Path string
 	/* First content byte to write, counted from the start of the decompressed content.
 	Past the end of the content rejects with `INVALID_ARGUMENTS` */
@@ -3712,7 +4102,11 @@ type LoreStorageGetFileItem struct {
 	/* Content bytes to write from `offset`; `0` writes to the end. The file holds exactly the
 	requested range starting at its own first byte, and is sized to it */
 	Length uint64
-	/* Cache fetched fragments back to the local store, not just write them to `path` */
+	/* Cache fetched fragments in the local store, not just write them to `path`, as they always
+	are for a fragment written with `PayloadLocalCachePriority` or one of revision state. A
+	fetched fragment that is not cached is still written to the local store as an entry
+	without its payload, so a put of the same content uploads nothing. Either is marked stored
+	durable */
 	LocalCache bool
 }
 
@@ -3767,6 +4161,20 @@ type LoreStoragePutFileResolvedItemFFI struct {
 	/* Tag the fragments with `PayloadLocalCachePriority` so future remote reads always cache them
 	locally */
 	LocalCache uint8
+	/* Ask the remote whether it already holds each fragment at its exact address before
+	compressing and uploading it, and upload none it holds. With `local_cache`, a fragment the
+	remote holds is still compressed for the local copy, and only its upload is spared. Costs a
+	round trip per fragment the local store does not know as stored remotely. A fragment it
+	knows under another context the remote holds is copied from there first, and asked about
+	only if the remote refuses the copy. Takes effect only where `remote_write` does. The field
+	sits in what was padding, so zero the whole item with `memset`, or give it static storage,
+	before setting its fields: a non-zero padding byte from a caller built against an older
+	header turns the query on */
+	RemoteQuery uint8
+	/* Store each hole of the file as a hole in the fragment list rather than reading it, as
+	`lore_storage_put_file` does. The field sits in what was padding, after `remote_query`, so
+	zero the whole item before setting its fields, as for `remote_query` */
+	SkipHoles uint8
 	/* Leaf fragment size cap for large files; `0` lets the writer choose. Ignored for files under
 	`FRAGMENT_SIZE_THRESHOLD` */
 	FixedSizeChunk uint64
@@ -3791,6 +4199,20 @@ type LoreStoragePutFileResolvedItem struct {
 	/* Tag the fragments with `PayloadLocalCachePriority` so future remote reads always cache them
 	locally */
 	LocalCache bool
+	/* Ask the remote whether it already holds each fragment at its exact address before
+	compressing and uploading it, and upload none it holds. With `local_cache`, a fragment the
+	remote holds is still compressed for the local copy, and only its upload is spared. Costs a
+	round trip per fragment the local store does not know as stored remotely. A fragment it
+	knows under another context the remote holds is copied from there first, and asked about
+	only if the remote refuses the copy. Takes effect only where `remote_write` does. The field
+	sits in what was padding, so zero the whole item with `memset`, or give it static storage,
+	before setting its fields: a non-zero padding byte from a caller built against an older
+	header turns the query on */
+	RemoteQuery bool
+	/* Store each hole of the file as a hole in the fragment list rather than reading it, as
+	`lore_storage_put_file` does. The field sits in what was padding, after `remote_query`, so
+	zero the whole item before setting its fields, as for `remote_query` */
+	SkipHoles bool
 	/* Leaf fragment size cap for large files; `0` lets the writer choose. Ignored for files under
 	`FRAGMENT_SIZE_THRESHOLD` */
 	FixedSizeChunk uint64
@@ -3800,11 +4222,15 @@ func NewLoreStoragePutFileResolvedItem(opts LoreStoragePutFileResolvedItem) (Lor
 	valPath, cleanupPath := NewLoreString(opts.Path)
 	valRemoteWrite, cleanupRemoteWrite := Newuint8(opts.RemoteWrite)
 	valLocalCache, cleanupLocalCache := Newuint8(opts.LocalCache)
+	valRemoteQuery, cleanupRemoteQuery := Newuint8(opts.RemoteQuery)
+	valSkipHoles, cleanupSkipHoles := Newuint8(opts.SkipHoles)
 
 	cleanup := func() {
 		cleanupPath()
 		cleanupRemoteWrite()
 		cleanupLocalCache()
+		cleanupRemoteQuery()
+		cleanupSkipHoles()
 	}
 
 	return LoreStoragePutFileResolvedItemFFI{
@@ -3815,6 +4241,8 @@ func NewLoreStoragePutFileResolvedItem(opts LoreStoragePutFileResolvedItem) (Lor
 		Path:           valPath,
 		RemoteWrite:    valRemoteWrite,
 		LocalCache:     valLocalCache,
+		RemoteQuery:    valRemoteQuery,
+		SkipHoles:      valSkipHoles,
 		FixedSizeChunk: opts.FixedSizeChunk,
 	}, cleanup
 }
@@ -3828,6 +4256,8 @@ func (e *LoreStoragePutFileResolvedItemFFI) Clone() LoreStoragePutFileResolvedIt
 		Path:           e.Path.Clone(),
 		RemoteWrite:    e.RemoteWrite != 0,
 		LocalCache:     e.LocalCache != 0,
+		RemoteQuery:    e.RemoteQuery != 0,
+		SkipHoles:      e.SkipHoles != 0,
 		FixedSizeChunk: e.FixedSizeChunk,
 	}
 }
@@ -3844,8 +4274,8 @@ type LoreStorageGetFileResolvedItemFFI struct {
 	/* Paired with the resolved hash to address the immutable read; the mutable store yields only
 	a hash */
 	Context LoreContext
-	/* Destination path; empty rejects with `INVALID_ARGUMENTS`. Multi-fragment writes stage via
-	`<path>.loretmp` then atomically rename */
+	/* Destination path, which takes one get at a time; empty rejects with `INVALID_ARGUMENTS`.
+	Multi-fragment writes go through `<path>.loretmp`, renamed into place atomically */
 	Path LoreString
 	/* First content byte to write, counted from the start of the decompressed content. Past the
 	end of the content rejects with `INVALID_ARGUMENTS` */
@@ -3853,8 +4283,11 @@ type LoreStorageGetFileResolvedItemFFI struct {
 	/* Content bytes to write from `offset`; `0` writes to the end. The file holds exactly the
 	requested range starting at its own first byte, and is sized to it */
 	Length uint64
-	/* Cache fetched fragments and the mapping back to the local store, not just write the content
-	to `path` */
+	/* Cache fetched fragments and the mapping in the local store, not just write the content to
+	`path`, as fragments written with `PayloadLocalCachePriority`, and those of revision state,
+	always are. A fetched fragment that is not cached is still written to the local store as an
+	entry without its payload, so a put of the same content uploads nothing. Either is marked
+	stored durable */
 	LocalCache uint8
 }
 
@@ -3870,8 +4303,8 @@ type LoreStorageGetFileResolvedItem struct {
 	/* Paired with the resolved hash to address the immutable read; the mutable store yields only
 	a hash */
 	Context LoreContext
-	/* Destination path; empty rejects with `INVALID_ARGUMENTS`. Multi-fragment writes stage via
-	`<path>.loretmp` then atomically rename */
+	/* Destination path, which takes one get at a time; empty rejects with `INVALID_ARGUMENTS`.
+	Multi-fragment writes go through `<path>.loretmp`, renamed into place atomically */
 	Path string
 	/* First content byte to write, counted from the start of the decompressed content. Past the
 	end of the content rejects with `INVALID_ARGUMENTS` */
@@ -3879,8 +4312,11 @@ type LoreStorageGetFileResolvedItem struct {
 	/* Content bytes to write from `offset`; `0` writes to the end. The file holds exactly the
 	requested range starting at its own first byte, and is sized to it */
 	Length uint64
-	/* Cache fetched fragments and the mapping back to the local store, not just write the content
-	to `path` */
+	/* Cache fetched fragments and the mapping in the local store, not just write the content to
+	`path`, as fragments written with `PayloadLocalCachePriority`, and those of revision state,
+	always are. A fetched fragment that is not cached is still written to the local store as an
+	entry without its payload, so a put of the same content uploads nothing. Either is marked
+	stored durable */
 	LocalCache bool
 }
 
@@ -4070,7 +4506,10 @@ type LoreRevisionTreeAddEntryFFI struct {
 	Name LoreString
 	/* `LoreNodeType` encoding: `DIRECTORY = 0`, `FILE = 1`, `LINK = 2` */
 	Kind uint32
-	/* POSIX permission bits for the new node */
+	/* Mode of the new node. Bits 0 to 12 hold the caller's mode, such as POSIX permission bits,
+	of which Lore reads bit 0 as the executable bit. Bits 13 to 15 are reserved for Lore: an
+	entry setting any of them is rejected with `LORE_ERROR_CODE_INVALID_ARGUMENTS`, and a node
+	the entry restores keeps its own. */
 	Mode uint16
 	/* Content size in bytes (leaf nodes); `0` for a directory */
 	Size uint64
@@ -4090,7 +4529,10 @@ type LoreRevisionTreeAddEntry struct {
 	Name string
 	/* `LoreNodeType` encoding: `DIRECTORY = 0`, `FILE = 1`, `LINK = 2` */
 	Kind uint32
-	/* POSIX permission bits for the new node */
+	/* Mode of the new node. Bits 0 to 12 hold the caller's mode, such as POSIX permission bits,
+	of which Lore reads bit 0 as the executable bit. Bits 13 to 15 are reserved for Lore: an
+	entry setting any of them is rejected with `LORE_ERROR_CODE_INVALID_ARGUMENTS`, and a node
+	the entry restores keeps its own. */
 	Mode uint16
 	/* Content size in bytes (leaf nodes); `0` for a directory */
 	Size uint64
@@ -4167,7 +4609,9 @@ type LoreRevisionTreeModifyEntryFFI struct {
 	EntryId uint64
 	/* Leaf node to rewrite; non-leaf targets are rejected */
 	NodeId uint32
-	/* New POSIX permission bits */
+	/* New mode. Bits 0 to 12 hold the caller's mode, such as POSIX permission bits, of which Lore
+	reads bit 0 as the executable bit. Bits 13 to 15 are reserved for Lore, and the node keeps
+	its own: an entry setting any of them is rejected with `LORE_ERROR_CODE_INVALID_ARGUMENTS`. */
 	Mode uint16
 	/* New content size in bytes */
 	Size uint64
@@ -4180,7 +4624,9 @@ type LoreRevisionTreeModifyEntry struct {
 	EntryId uint64
 	/* Leaf node to rewrite; non-leaf targets are rejected */
 	NodeId uint32
-	/* New POSIX permission bits */
+	/* New mode. Bits 0 to 12 hold the caller's mode, such as POSIX permission bits, of which Lore
+	reads bit 0 as the executable bit. Bits 13 to 15 are reserved for Lore, and the node keeps
+	its own: an entry setting any of them is rejected with `LORE_ERROR_CODE_INVALID_ARGUMENTS`. */
 	Mode uint16
 	/* New content size in bytes */
 	Size uint64
@@ -4371,11 +4817,23 @@ func (e *LoreRevisionTreeMetadataClearEntryFFI) Clone() LoreRevisionTreeMetadata
 type LoreRevisionTreeCommitOptionsFFI struct {
 	/* Also upload the new revision to remote (local-only by default) */
 	RemoteWrite uint8
+	/* The second parent, the merged revision; zero commits a revision with one parent. The
+	revision the handle was loaded from is always the first parent, so a caller that records a
+	merge revision loads the handle at the revision the branch continues and names the merged
+	revision here. A merge revision needs a first parent: a handle loaded from the zero
+	revision takes no second parent. */
+	ParentOther LoreHash
 }
 
 type LoreRevisionTreeCommitOptions struct {
 	/* Also upload the new revision to remote (local-only by default) */
 	RemoteWrite bool
+	/* The second parent, the merged revision; zero commits a revision with one parent. The
+	revision the handle was loaded from is always the first parent, so a caller that records a
+	merge revision loads the handle at the revision the branch continues and names the merged
+	revision here. A merge revision needs a first parent: a handle loaded from the zero
+	revision takes no second parent. */
+	ParentOther LoreHash
 }
 
 func NewLoreRevisionTreeCommitOptions(opts LoreRevisionTreeCommitOptions) (LoreRevisionTreeCommitOptionsFFI, func()) {
@@ -4387,12 +4845,168 @@ func NewLoreRevisionTreeCommitOptions(opts LoreRevisionTreeCommitOptions) (LoreR
 
 	return LoreRevisionTreeCommitOptionsFFI{
 		RemoteWrite: valRemoteWrite,
+		ParentOther: opts.ParentOther,
 	}, cleanup
 }
 
 func (e *LoreRevisionTreeCommitOptionsFFI) Clone() LoreRevisionTreeCommitOptions {
 	return LoreRevisionTreeCommitOptions{
 		RemoteWrite: e.RemoteWrite != 0,
+		ParentOther: e.ParentOther,
+	}
+}
+
+type LoreRevisionIdentifierFFI struct {
+	/* Non-zero: the revision with this hash. `branch` and `revision_number` must then be zero. */
+	Hash LoreHash
+	/* With a zero `hash`: the branch whose revision this names. */
+	Branch LoreBranchId
+	/* With a zero `hash`: the revision number on `branch`; 0 names the branch's latest. */
+	RevisionNumber uint64
+}
+
+type LoreRevisionIdentifier struct {
+	/* Non-zero: the revision with this hash. `branch` and `revision_number` must then be zero. */
+	Hash LoreHash
+	/* With a zero `hash`: the branch whose revision this names. */
+	Branch LoreBranchId
+	/* With a zero `hash`: the revision number on `branch`; 0 names the branch's latest. */
+	RevisionNumber uint64
+}
+
+func NewLoreRevisionIdentifier(opts LoreRevisionIdentifier) (LoreRevisionIdentifierFFI, func()) {
+
+	cleanup := func() {
+	}
+
+	return LoreRevisionIdentifierFFI{
+		Hash:           opts.Hash,
+		Branch:         opts.Branch,
+		RevisionNumber: opts.RevisionNumber,
+	}, cleanup
+}
+
+func (e *LoreRevisionIdentifierFFI) Clone() LoreRevisionIdentifier {
+	return LoreRevisionIdentifier{
+		Hash:           e.Hash,
+		Branch:         e.Branch,
+		RevisionNumber: e.RevisionNumber,
+	}
+}
+
+type LoreRevisionGraphBranchMetadataEntryFFI struct {
+	/* Key to set, replacing the value it holds. Not empty, not a read-only key, and named once
+	across `entries` and `remove`. */
+	Key LoreString
+	/* Value to store, with the type its tag names, which must be a `LORE_METADATA_TYPE_*` tag.
+	A `protect` value's tag must be `LORE_METADATA_TYPE_BOOLEAN`. */
+	Value LoreMetadataFFI
+}
+
+type LoreRevisionGraphBranchMetadataEntry struct {
+	/* Key to set, replacing the value it holds. Not empty, not a read-only key, and named once
+	across `entries` and `remove`. */
+	Key string
+	/* Value to store, with the type its tag names, which must be a `LORE_METADATA_TYPE_*` tag.
+	A `protect` value's tag must be `LORE_METADATA_TYPE_BOOLEAN`. */
+	Value LoreMetadata
+}
+
+func NewLoreRevisionGraphBranchMetadataEntry(opts LoreRevisionGraphBranchMetadataEntry) (LoreRevisionGraphBranchMetadataEntryFFI, func()) {
+	valKey, cleanupKey := NewLoreString(opts.Key)
+	valValue, cleanupValue := NewLoreMetadata(opts.Value)
+
+	cleanup := func() {
+		cleanupKey()
+		cleanupValue()
+	}
+
+	return LoreRevisionGraphBranchMetadataEntryFFI{
+		Key:   valKey,
+		Value: valValue,
+	}, cleanup
+}
+
+func (e *LoreRevisionGraphBranchMetadataEntryFFI) Clone() LoreRevisionGraphBranchMetadataEntry {
+	return LoreRevisionGraphBranchMetadataEntry{
+		Key:   e.Key.Clone(),
+		Value: e.Value.Clone(),
+	}
+}
+
+type LoreRevisionGraphBranchSyncOptionsFFI struct {
+	/* Non-zero: move the local latest to the target even where the target isn't a first-parent
+	descendant of it */
+	Force uint8
+	/* Non-zero: sync only while the local latest is this revision. Zero sets no expectation. */
+	ExpectedLocalLatest LoreHash
+}
+
+type LoreRevisionGraphBranchSyncOptions struct {
+	/* Non-zero: move the local latest to the target even where the target isn't a first-parent
+	descendant of it */
+	Force bool
+	/* Non-zero: sync only while the local latest is this revision. Zero sets no expectation. */
+	ExpectedLocalLatest LoreHash
+}
+
+func NewLoreRevisionGraphBranchSyncOptions(opts LoreRevisionGraphBranchSyncOptions) (LoreRevisionGraphBranchSyncOptionsFFI, func()) {
+	valForce, cleanupForce := Newuint8(opts.Force)
+
+	cleanup := func() {
+		cleanupForce()
+	}
+
+	return LoreRevisionGraphBranchSyncOptionsFFI{
+		Force:               valForce,
+		ExpectedLocalLatest: opts.ExpectedLocalLatest,
+	}, cleanup
+}
+
+func (e *LoreRevisionGraphBranchSyncOptionsFFI) Clone() LoreRevisionGraphBranchSyncOptions {
+	return LoreRevisionGraphBranchSyncOptions{
+		Force:               e.Force != 0,
+		ExpectedLocalLatest: e.ExpectedLocalLatest,
+	}
+}
+
+type LoreRevisionGraphBranchPushOptionsFFI struct {
+	/* Non-zero: offer the local history even where the remote latest has moved, which overwrites
+	it. Branch protection still applies. */
+	Force uint8
+	/* Non-zero: let the remote merge onto a remote latest that has moved, where the merge has no
+	conflicts. */
+	FastForwardMerge uint8
+}
+
+type LoreRevisionGraphBranchPushOptions struct {
+	/* Non-zero: offer the local history even where the remote latest has moved, which overwrites
+	it. Branch protection still applies. */
+	Force bool
+	/* Non-zero: let the remote merge onto a remote latest that has moved, where the merge has no
+	conflicts. */
+	FastForwardMerge bool
+}
+
+func NewLoreRevisionGraphBranchPushOptions(opts LoreRevisionGraphBranchPushOptions) (LoreRevisionGraphBranchPushOptionsFFI, func()) {
+	valForce, cleanupForce := Newuint8(opts.Force)
+	valFastForwardMerge, cleanupFastForwardMerge := Newuint8(opts.FastForwardMerge)
+
+	cleanup := func() {
+		cleanupForce()
+		cleanupFastForwardMerge()
+	}
+
+	return LoreRevisionGraphBranchPushOptionsFFI{
+		Force:            valForce,
+		FastForwardMerge: valFastForwardMerge,
+	}, cleanup
+}
+
+func (e *LoreRevisionGraphBranchPushOptionsFFI) Clone() LoreRevisionGraphBranchPushOptions {
+	return LoreRevisionGraphBranchPushOptions{
+		Force:            e.Force != 0,
+		FastForwardMerge: e.FastForwardMerge != 0,
 	}
 }
 
@@ -4417,6 +5031,12 @@ func (c LorePartition) String() string {
 // String returns the context as a lowercase hexadecimal string
 // Implements fmt.Stringer interface
 func (c LoreBranchId) String() string {
+	return hex.EncodeToString(c.Data[:])
+}
+
+// String returns the context as a lowercase hexadecimal string
+// Implements fmt.Stringer interface
+func (c LoreScopeId) String() string {
 	return hex.EncodeToString(c.Data[:])
 }
 
@@ -4500,6 +5120,14 @@ type LoreBranchId LoreContext
 
 func (c LoreBranchId) Clone() LoreBranchId {
 	var result LoreBranchId
+	copy(result.Data[:], c.Data[:])
+	return result
+}
+
+type LoreScopeId LoreContext
+
+func (c LoreScopeId) Clone() LoreScopeId {
+	var result LoreScopeId
 	copy(result.Data[:], c.Data[:])
 	return result
 }

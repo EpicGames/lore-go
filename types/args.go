@@ -37,6 +37,17 @@ type LoreGlobalArgs struct {
 	/* Use in-memory stores instead of file-backed stores. No store data is
 	read from or written to the .urc/immutable/ and .urc/mutable/ directories. */
 	InMemory bool
+	/* Leave the local stores' background index writes until the call ends: the delayed flushes
+	of their changes, and the writes of eviction passes, which still run and evict in memory.
+	The call's own flushes write as they do without it. The call writes what it held back
+	before it completes, whether or not it fails, and a call that otherwise succeeds fails if
+	that write fails. A storage handle opened with this holds the writes back until its close,
+	whose flush writes them. In a process that serves several calls, such as the Lore service,
+	a store holds back the background writes of every call on it while a call or handle that
+	set this is active. If the process stops meanwhile, the index loses the changes held back:
+	content fetched from the remote is fetched again, and content written locally stays in the
+	packfiles unindexed until compaction reclaims it. */
+	NoBackgroundFlush bool
 	/* Maximum number of files being processed in parallel */
 	FileCountLimit uint64
 	/* Maximum total size of all files being processed in parallel */
@@ -74,11 +85,14 @@ type LoreGlobalArgs struct {
 	/* How much an operation reports about what it cost.
 
 	- `0` — no statistics event, and no per-fragment counters kept for one.
-	- `1` — one statistics event when the operation finishes: per-action file
-	counts, and the fragment, local-store and remote-store totals.
+	- `1` — one statistics event when the operation finishes: a commit reports
+	per-action file counts and the fragment, local-store and remote-store
+	totals, a storage put or upload call its item counts and the same totals,
+	and a push the fragments it deduplicated, copied and put.
 	- `2` — also a `FragmentWrite` event per stored fragment, which describes
 	the shape of what was written rather than its sums. One event per
-	fragment is the cost of this level.
+	fragment is the cost of this level. A storage put or upload call sends
+	none, so this level reports for it what level `1` does.
 
 	A level above the highest known behaves as the highest known. */
 	Stats uint32
@@ -103,6 +117,12 @@ type LoreGlobalArgs struct {
 	compaction replace the files they write whatever it says, and it is independent of
 	`sync_data`, which syncs what is written either way. Any non-zero value writes in place */
 	FastFlush bool
+	/* Fail at once with `LORE_ERROR_CODE_WOULD_BLOCK` where opening the instance would wait for
+	another command or process using it; retry later. Once the instance is open, the call runs
+	as without it. A write call also fails while an earlier write call of its process on the
+	instance still flushes after completing, where that call changed the modified times the
+	instance records. Any non-zero value fails rather than waits. */
+	NoBlock bool
 }
 
 type LoreGlobalArgsFFI struct {
@@ -140,6 +160,17 @@ type LoreGlobalArgsFFI struct {
 	/* Use in-memory stores instead of file-backed stores. No store data is
 	read from or written to the .urc/immutable/ and .urc/mutable/ directories. */
 	InMemory uint8
+	/* Leave the local stores' background index writes until the call ends: the delayed flushes
+	of their changes, and the writes of eviction passes, which still run and evict in memory.
+	The call's own flushes write as they do without it. The call writes what it held back
+	before it completes, whether or not it fails, and a call that otherwise succeeds fails if
+	that write fails. A storage handle opened with this holds the writes back until its close,
+	whose flush writes them. In a process that serves several calls, such as the Lore service,
+	a store holds back the background writes of every call on it while a call or handle that
+	set this is active. If the process stops meanwhile, the index loses the changes held back:
+	content fetched from the remote is fetched again, and content written locally stays in the
+	packfiles unindexed until compaction reclaims it. */
+	NoBackgroundFlush uint8
 	/* Maximum number of files being processed in parallel */
 	FileCountLimit uint64
 	/* Maximum total size of all files being processed in parallel */
@@ -177,11 +208,14 @@ type LoreGlobalArgsFFI struct {
 	/* How much an operation reports about what it cost.
 
 	- `0` — no statistics event, and no per-fragment counters kept for one.
-	- `1` — one statistics event when the operation finishes: per-action file
-	counts, and the fragment, local-store and remote-store totals.
+	- `1` — one statistics event when the operation finishes: a commit reports
+	per-action file counts and the fragment, local-store and remote-store
+	totals, a storage put or upload call its item counts and the same totals,
+	and a push the fragments it deduplicated, copied and put.
 	- `2` — also a `FragmentWrite` event per stored fragment, which describes
 	the shape of what was written rather than its sums. One event per
-	fragment is the cost of this level.
+	fragment is the cost of this level. A storage put or upload call sends
+	none, so this level reports for it what level `1` does.
 
 	A level above the highest known behaves as the highest known. */
 	Stats uint32
@@ -206,6 +240,12 @@ type LoreGlobalArgsFFI struct {
 	compaction replace the files they write whatever it says, and it is independent of
 	`sync_data`, which syncs what is written either way. Any non-zero value writes in place */
 	FastFlush uint8
+	/* Fail at once with `LORE_ERROR_CODE_WOULD_BLOCK` where opening the instance would wait for
+	another command or process using it; retry later. Once the instance is open, the call runs
+	as without it. A write call also fails while an earlier write call of its process on the
+	instance still flushes after completing, where that call changed the modified times the
+	instance records. Any non-zero value fails rather than waits. */
+	NoBlock uint8
 }
 
 func NewLoreGlobalArgs(opts LoreGlobalArgs) (LoreGlobalArgsFFI, func()) {
@@ -221,6 +261,7 @@ func NewLoreGlobalArgs(opts LoreGlobalArgs) (LoreGlobalArgsFFI, func()) {
 	valSearchNearest, cleanupSearchNearest := Newuint8(opts.SearchNearest)
 	valNoGc, cleanupNoGc := Newuint8(opts.NoGc)
 	valInMemory, cleanupInMemory := Newuint8(opts.InMemory)
+	valNoBackgroundFlush, cleanupNoBackgroundFlush := Newuint8(opts.NoBackgroundFlush)
 	valStoreKeepAlive, cleanupStoreKeepAlive := Newuint8(opts.StoreKeepAlive)
 	valSyncData, cleanupSyncData := Newuint8(opts.SyncData)
 	valCache, cleanupCache := Newuint8(opts.Cache)
@@ -228,6 +269,7 @@ func NewLoreGlobalArgs(opts LoreGlobalArgs) (LoreGlobalArgsFFI, func()) {
 	valAccessToken, cleanupAccessToken := NewLoreString(opts.AccessToken)
 	valTrustRemote, cleanupTrustRemote := Newuint8(opts.TrustRemote)
 	valFastFlush, cleanupFastFlush := Newuint8(opts.FastFlush)
+	valNoBlock, cleanupNoBlock := Newuint8(opts.NoBlock)
 
 	cleanup := func() {
 		cleanupRepositoryPath()
@@ -242,6 +284,7 @@ func NewLoreGlobalArgs(opts LoreGlobalArgs) (LoreGlobalArgsFFI, func()) {
 		cleanupSearchNearest()
 		cleanupNoGc()
 		cleanupInMemory()
+		cleanupNoBackgroundFlush()
 		cleanupStoreKeepAlive()
 		cleanupSyncData()
 		cleanupCache()
@@ -249,6 +292,7 @@ func NewLoreGlobalArgs(opts LoreGlobalArgs) (LoreGlobalArgsFFI, func()) {
 		cleanupAccessToken()
 		cleanupTrustRemote()
 		cleanupFastFlush()
+		cleanupNoBlock()
 	}
 
 	return LoreGlobalArgsFFI{
@@ -266,6 +310,7 @@ func NewLoreGlobalArgs(opts LoreGlobalArgs) (LoreGlobalArgsFFI, func()) {
 		SearchNearest:         valSearchNearest,
 		NoGc:                  valNoGc,
 		InMemory:              valInMemory,
+		NoBackgroundFlush:     valNoBackgroundFlush,
 		FileCountLimit:        opts.FileCountLimit,
 		FileSizeLimit:         opts.FileSizeLimit,
 		CompressTaskLimit:     opts.CompressTaskLimit,
@@ -280,6 +325,7 @@ func NewLoreGlobalArgs(opts LoreGlobalArgs) (LoreGlobalArgsFFI, func()) {
 		AuthMode:              opts.AuthMode,
 		TrustRemote:           valTrustRemote,
 		FastFlush:             valFastFlush,
+		NoBlock:               valNoBlock,
 	}, cleanup
 }
 
@@ -456,6 +502,9 @@ type LoreAuthLocalUserInfoArgs struct {
 	/* Emit the repository's authorization (access) token. Requires running
 	inside a repository */
 	WithAccessToken bool
+	/* Emit the claims of the repository's authorization (access) token.
+	Requires running inside a repository */
+	WithClaims bool
 }
 
 type LoreAuthLocalUserInfoArgsFFI struct {
@@ -468,6 +517,9 @@ type LoreAuthLocalUserInfoArgsFFI struct {
 	/* Emit the repository's authorization (access) token. Requires running
 	inside a repository */
 	WithAccessToken uint8
+	/* Emit the claims of the repository's authorization (access) token.
+	Requires running inside a repository */
+	WithClaims uint8
 }
 
 func NewLoreAuthLocalUserInfoArgs(opts LoreAuthLocalUserInfoArgs) (LoreAuthLocalUserInfoArgsFFI, func()) {
@@ -475,12 +527,14 @@ func NewLoreAuthLocalUserInfoArgs(opts LoreAuthLocalUserInfoArgs) (LoreAuthLocal
 	valUserIds, cleanupUserIds := NewLoreStringArray(opts.UserIds)
 	valWithIdentityToken, cleanupWithIdentityToken := Newuint8(opts.WithIdentityToken)
 	valWithAccessToken, cleanupWithAccessToken := Newuint8(opts.WithAccessToken)
+	valWithClaims, cleanupWithClaims := Newuint8(opts.WithClaims)
 
 	cleanup := func() {
 		cleanupAuthEndpoint()
 		cleanupUserIds()
 		cleanupWithIdentityToken()
 		cleanupWithAccessToken()
+		cleanupWithClaims()
 	}
 
 	return LoreAuthLocalUserInfoArgsFFI{
@@ -488,6 +542,7 @@ func NewLoreAuthLocalUserInfoArgs(opts LoreAuthLocalUserInfoArgs) (LoreAuthLocal
 		UserIds:           valUserIds,
 		WithIdentityToken: valWithIdentityToken,
 		WithAccessToken:   valWithAccessToken,
+		WithClaims:        valWithClaims,
 	}, cleanup
 }
 
@@ -534,6 +589,9 @@ type LoreBranchCreateArgs struct {
 	Category string
 	/* Optional explicit branch ID (hex-encoded 16-byte context) */
 	Id string
+	/* Optional scope to create the branch in, by ID or by name; empty for the scope the branch
+	inherits from its parent, or keeps where the create restores it */
+	Scope string
 }
 
 type LoreBranchCreateArgsFFI struct {
@@ -543,23 +601,29 @@ type LoreBranchCreateArgsFFI struct {
 	Category LoreString
 	/* Optional explicit branch ID (hex-encoded 16-byte context) */
 	Id LoreString
+	/* Optional scope to create the branch in, by ID or by name; empty for the scope the branch
+	inherits from its parent, or keeps where the create restores it */
+	Scope LoreString
 }
 
 func NewLoreBranchCreateArgs(opts LoreBranchCreateArgs) (LoreBranchCreateArgsFFI, func()) {
 	valBranch, cleanupBranch := NewLoreString(opts.Branch)
 	valCategory, cleanupCategory := NewLoreString(opts.Category)
 	valId, cleanupId := NewLoreString(opts.Id)
+	valScope, cleanupScope := NewLoreString(opts.Scope)
 
 	cleanup := func() {
 		cleanupBranch()
 		cleanupCategory()
 		cleanupId()
+		cleanupScope()
 	}
 
 	return LoreBranchCreateArgsFFI{
 		Branch:   valBranch,
 		Category: valCategory,
 		Id:       valId,
+		Scope:    valScope,
 	}, cleanup
 }
 
@@ -777,6 +841,24 @@ func NewLoreBranchMergeAbortArgs(opts LoreBranchMergeAbortArgs) (LoreBranchMerge
 	return LoreBranchMergeAbortArgsFFI{
 		Link:        valLink,
 		IgnoreLinks: valIgnoreLinks,
+	}, cleanup
+}
+
+type LoreBranchMergeConflictsListArgs struct {
+	Unused int
+}
+
+type LoreBranchMergeConflictsListArgsFFI struct {
+	Unused int
+}
+
+func NewLoreBranchMergeConflictsListArgs(opts LoreBranchMergeConflictsListArgs) (LoreBranchMergeConflictsListArgsFFI, func()) {
+
+	cleanup := func() {
+	}
+
+	return LoreBranchMergeConflictsListArgsFFI{
+		Unused: opts.Unused,
 	}, cleanup
 }
 
@@ -1802,22 +1884,39 @@ func NewLoreFileStageMoveArgs(opts LoreFileStageMoveArgs) (LoreFileStageMoveArgs
 type LoreFileDirtyArgs struct {
 	/* An array of paths */
 	Paths []string
+	/* Marks a file the current revision holds only where its name as the file system spells it
+	differs from the name Lore holds for it, a rename marked with `lore dirty move` included,
+	its size or its mode from that revision, or its modified time from its modified-time record.
+	A file that matches has its dirty mark cleared, unless it is staged or marked moved, or lies
+	in a folder of a linked repository that another link also mounts. No content is read, so a
+	file with no record, or of a FUSE instance, is marked. */
+	CheckDirty bool
 }
 
 type LoreFileDirtyArgsFFI struct {
 	/* An array of paths */
 	Paths LoreStringArrayFFI
+	/* Marks a file the current revision holds only where its name as the file system spells it
+	differs from the name Lore holds for it, a rename marked with `lore dirty move` included,
+	its size or its mode from that revision, or its modified time from its modified-time record.
+	A file that matches has its dirty mark cleared, unless it is staged or marked moved, or lies
+	in a folder of a linked repository that another link also mounts. No content is read, so a
+	file with no record, or of a FUSE instance, is marked. */
+	CheckDirty uint8
 }
 
 func NewLoreFileDirtyArgs(opts LoreFileDirtyArgs) (LoreFileDirtyArgsFFI, func()) {
 	valPaths, cleanupPaths := NewLoreStringArray(opts.Paths)
+	valCheckDirty, cleanupCheckDirty := Newuint8(opts.CheckDirty)
 
 	cleanup := func() {
 		cleanupPaths()
+		cleanupCheckDirty()
 	}
 
 	return LoreFileDirtyArgsFFI{
-		Paths: valPaths,
+		Paths:      valPaths,
+		CheckDirty: valCheckDirty,
 	}, cleanup
 }
 
@@ -2303,8 +2402,112 @@ func NewLoreLockFileReleaseArgs(opts LoreLockFileReleaseArgs) (LoreLockFileRelea
 	}, cleanup
 }
 
+type LoreScopeCreateArgs struct {
+	/* Name of the scope */
+	Name string
+	/* ID of the scope, empty for a new ID. An archived scope's ID restores the scope under the
+	name */
+	Id string
+}
+
+type LoreScopeCreateArgsFFI struct {
+	/* Name of the scope */
+	Name LoreString
+	/* ID of the scope, empty for a new ID. An archived scope's ID restores the scope under the
+	name */
+	Id LoreString
+}
+
+func NewLoreScopeCreateArgs(opts LoreScopeCreateArgs) (LoreScopeCreateArgsFFI, func()) {
+	valName, cleanupName := NewLoreString(opts.Name)
+	valId, cleanupId := NewLoreString(opts.Id)
+
+	cleanup := func() {
+		cleanupName()
+		cleanupId()
+	}
+
+	return LoreScopeCreateArgsFFI{
+		Name: valName,
+		Id:   valId,
+	}, cleanup
+}
+
+type LoreScopeInfoArgs struct {
+	/* ID of the scope, which names an archived scope too, or name of a live scope */
+	Scope string
+}
+
+type LoreScopeInfoArgsFFI struct {
+	/* ID of the scope, which names an archived scope too, or name of a live scope */
+	Scope LoreString
+}
+
+func NewLoreScopeInfoArgs(opts LoreScopeInfoArgs) (LoreScopeInfoArgsFFI, func()) {
+	valScope, cleanupScope := NewLoreString(opts.Scope)
+
+	cleanup := func() {
+		cleanupScope()
+	}
+
+	return LoreScopeInfoArgsFFI{
+		Scope: valScope,
+	}, cleanup
+}
+
+type LoreScopeRenameArgs struct {
+	/* ID of the scope */
+	Id string
+	/* New name of the scope */
+	Name string
+}
+
+type LoreScopeRenameArgsFFI struct {
+	/* ID of the scope */
+	Id LoreString
+	/* New name of the scope */
+	Name LoreString
+}
+
+func NewLoreScopeRenameArgs(opts LoreScopeRenameArgs) (LoreScopeRenameArgsFFI, func()) {
+	valId, cleanupId := NewLoreString(opts.Id)
+	valName, cleanupName := NewLoreString(opts.Name)
+
+	cleanup := func() {
+		cleanupId()
+		cleanupName()
+	}
+
+	return LoreScopeRenameArgsFFI{
+		Id:   valId,
+		Name: valName,
+	}, cleanup
+}
+
+type LoreScopeArchiveArgs struct {
+	/* ID of the scope */
+	Id string
+}
+
+type LoreScopeArchiveArgsFFI struct {
+	/* ID of the scope */
+	Id LoreString
+}
+
+func NewLoreScopeArchiveArgs(opts LoreScopeArchiveArgs) (LoreScopeArchiveArgsFFI, func()) {
+	valId, cleanupId := NewLoreString(opts.Id)
+
+	cleanup := func() {
+		cleanupId()
+	}
+
+	return LoreScopeArchiveArgsFFI{
+		Id: valId,
+	}, cleanup
+}
+
 type LoreLinkAddArgs struct {
-	/* Link repository URL */
+	/* Name, ID or URL of a repository on this repository's remote */
 	Link string
 	/* Path within this repository where the link is added */
 	LinkPath string
@@ -2317,7 +2520,7 @@ type LoreLinkAddArgs struct {
 }
 
 type LoreLinkAddArgsFFI struct {
-	/* Link repository URL */
+	/* Name, ID or URL of a repository on this repository's remote */
 	Link LoreString
 	/* Path within this repository where the link is added */
 	LinkPath LoreString
@@ -2471,7 +2674,8 @@ type LoreRepositoryCloneArgs struct {
 	View string
 	/* Clone without any files */
 	Bare bool
-	/* Use direct file write */
+	/* Use direct file write: on Windows, write files past the file cache. A clone writes every
+	file at its own path either way */
 	DirectFileWrite bool
 	/* Which VFS to use, if any */
 	Vfs LoreVfsType
@@ -2501,6 +2705,17 @@ type LoreRepositoryCloneArgs struct {
 	DependencyRecursive bool
 	/* Maximum dependency traversal depth. 0 means unlimited. */
 	DependencyDepthLimit uint32
+	/* Fragments the new instance's store holds before eviction removes some; 0 uses the default
+	of 2000000. The periodic eviction pass treats a value below 1048576 as 1048576. Ignored, with
+	a warning, where the instance uses a shared store, whose limits are set in its
+	`shared_store.toml`, and where `no_tracking`, or the `in_memory` of `lore_global_args_t`, is
+	set */
+	MaxCapacity uint64
+	/* Bytes the new instance's store holds before compaction reclaims space; 0 uses the default of
+	10 GiB. Ignored, with a warning, where the instance uses a shared store, whose limits are set
+	in its `shared_store.toml`, and where `no_tracking`, or the `in_memory` of
+	`lore_global_args_t`, is set */
+	MaxSize uint64
 }
 
 type LoreRepositoryCloneArgsFFI struct {
@@ -2512,7 +2727,8 @@ type LoreRepositoryCloneArgsFFI struct {
 	View LoreString
 	/* Clone without any files */
 	Bare uint8
-	/* Use direct file write */
+	/* Use direct file write: on Windows, write files past the file cache. A clone writes every
+	file at its own path either way */
 	DirectFileWrite uint8
 	/* Which VFS to use, if any */
 	Vfs LoreVfsType
@@ -2542,6 +2758,17 @@ type LoreRepositoryCloneArgsFFI struct {
 	DependencyRecursive uint8
 	/* Maximum dependency traversal depth. 0 means unlimited. */
 	DependencyDepthLimit uint32
+	/* Fragments the new instance's store holds before eviction removes some; 0 uses the default
+	of 2000000. The periodic eviction pass treats a value below 1048576 as 1048576. Ignored, with
+	a warning, where the instance uses a shared store, whose limits are set in its
+	`shared_store.toml`, and where `no_tracking`, or the `in_memory` of `lore_global_args_t`, is
+	set */
+	MaxCapacity uint64
+	/* Bytes the new instance's store holds before compaction reclaims space; 0 uses the default of
+	10 GiB. Ignored, with a warning, where the instance uses a shared store, whose limits are set
+	in its `shared_store.toml`, and where `no_tracking`, or the `in_memory` of
+	`lore_global_args_t`, is set */
+	MaxSize uint64
 }
 
 func NewLoreRepositoryCloneArgs(opts LoreRepositoryCloneArgs) (LoreRepositoryCloneArgsFFI, func()) {
@@ -2592,6 +2819,8 @@ func NewLoreRepositoryCloneArgs(opts LoreRepositoryCloneArgs) (LoreRepositoryClo
 		DependencyTags:       valDependencyTags,
 		DependencyRecursive:  valDependencyRecursive,
 		DependencyDepthLimit: opts.DependencyDepthLimit,
+		MaxCapacity:          opts.MaxCapacity,
+		MaxSize:              opts.MaxSize,
 	}, cleanup
 }
 
@@ -2735,6 +2964,39 @@ func NewLoreRepositoryDeleteArgs(opts LoreRepositoryDeleteArgs) (LoreRepositoryD
 
 	return LoreRepositoryDeleteArgsFFI{
 		RepositoryUrl: valRepositoryUrl,
+	}, cleanup
+}
+
+type LoreRepositoryRenameArgs struct {
+	/* URL of the remote repository to rename, or a name or ID resolved against the remote of
+	the repository at `repository_path`. Empty renames the repository of the instance at
+	`repository_path`. */
+	RepositoryUrl string
+	/* The new name of the repository. */
+	Name string
+}
+
+type LoreRepositoryRenameArgsFFI struct {
+	/* URL of the remote repository to rename, or a name or ID resolved against the remote of
+	the repository at `repository_path`. Empty renames the repository of the instance at
+	`repository_path`. */
+	RepositoryUrl LoreString
+	/* The new name of the repository. */
+	Name LoreString
+}
+
+func NewLoreRepositoryRenameArgs(opts LoreRepositoryRenameArgs) (LoreRepositoryRenameArgsFFI, func()) {
+	valRepositoryUrl, cleanupRepositoryUrl := NewLoreString(opts.RepositoryUrl)
+	valName, cleanupName := NewLoreString(opts.Name)
+
+	cleanup := func() {
+		cleanupRepositoryUrl()
+		cleanupName()
+	}
+
+	return LoreRepositoryRenameArgsFFI{
+		RepositoryUrl: valRepositoryUrl,
+		Name:          valName,
 	}, cleanup
 }
 
@@ -3769,6 +4031,11 @@ type LoreSharedStoreCreateArgs struct {
 	Path string
 	/* Set this as the default shared store in the global config */
 	MakeDefault bool
+	/* Bytes the store holds before compaction reclaims space; 0 uses the default of 10 GiB */
+	MaxSize uint64
+	/* Fragments the store holds before eviction removes some; 0 uses the default of 2000000. The
+	periodic eviction pass treats a value below 1048576 as 1048576 */
+	MaxCapacity uint64
 }
 
 type LoreSharedStoreCreateArgsFFI struct {
@@ -3778,6 +4045,11 @@ type LoreSharedStoreCreateArgsFFI struct {
 	Path LoreString
 	/* Set this as the default shared store in the global config */
 	MakeDefault uint8
+	/* Bytes the store holds before compaction reclaims space; 0 uses the default of 10 GiB */
+	MaxSize uint64
+	/* Fragments the store holds before eviction removes some; 0 uses the default of 2000000. The
+	periodic eviction pass treats a value below 1048576 as 1048576 */
+	MaxCapacity uint64
 }
 
 func NewLoreSharedStoreCreateArgs(opts LoreSharedStoreCreateArgs) (LoreSharedStoreCreateArgsFFI, func()) {
@@ -3795,6 +4067,8 @@ func NewLoreSharedStoreCreateArgs(opts LoreSharedStoreCreateArgs) (LoreSharedSto
 		RemoteUrl:   valRemoteUrl,
 		Path:        valPath,
 		MakeDefault: valMakeDefault,
+		MaxSize:     opts.MaxSize,
+		MaxCapacity: opts.MaxCapacity,
 	}, cleanup
 }
 
@@ -3817,12 +4091,14 @@ func NewLoreSharedStoreInfoArgs(opts LoreSharedStoreInfoArgs) (LoreSharedStoreIn
 }
 
 type LoreSharedStoreListArgs struct {
-	/* Whether to load each shared store to search for each instance using it. */
+	/* Whether to load each shared store to search for each instance using it. A store another
+	process still holds after the listing's wait is listed without its instances. */
 	IncludeInstances bool
 }
 
 type LoreSharedStoreListArgsFFI struct {
-	/* Whether to load each shared store to search for each instance using it. */
+	/* Whether to load each shared store to search for each instance using it. A store another
+	process still holds after the listing's wait is listed without its instances. */
 	IncludeInstances uint8
 }
 
@@ -3874,11 +4150,12 @@ type LoreStorageOpenArgs struct {
 	never hashed. Payloads the local store holds are never hashed either way. */
 	SkipVerify bool
 	/* Soft cap on total immutable-store bytes (compactor target). A non-zero cache target enables
-	incremental background GC for the handle; `0` then selects the default. Shared disk backends
-	inherit the first opener's value */
+	incremental background GC for the handle; `0` then selects the default. A store this
+	process already has open takes these targets; a shared store keeps its own instead */
 	CacheTargetBytes uint64
 	/* Soft cap on immutable-store fragment count (evictor target). A non-zero cache target enables
-	incremental background GC for the handle; `0` then selects the default */
+	incremental background GC for the handle; `0` then selects the default. A store this
+	process already has open takes these targets; a shared store keeps its own instead */
 	CacheTargetFragments uint64
 }
 
@@ -3896,11 +4173,12 @@ type LoreStorageOpenArgsFFI struct {
 	never hashed. Payloads the local store holds are never hashed either way. */
 	SkipVerify uint8
 	/* Soft cap on total immutable-store bytes (compactor target). A non-zero cache target enables
-	incremental background GC for the handle; `0` then selects the default. Shared disk backends
-	inherit the first opener's value */
+	incremental background GC for the handle; `0` then selects the default. A store this
+	process already has open takes these targets; a shared store keeps its own instead */
 	CacheTargetBytes uint64
 	/* Soft cap on immutable-store fragment count (evictor target). A non-zero cache target enables
-	incremental background GC for the handle; `0` then selects the default */
+	incremental background GC for the handle; `0` then selects the default. A store this
+	process already has open takes these targets; a shared store keeps its own instead */
 	CacheTargetFragments uint64
 }
 
@@ -4041,20 +4319,31 @@ func NewLoreStoragePutResolvedArgs(opts LoreStoragePutResolvedArgs) (LoreStorage
 type LoreStorageCloseArgs struct {
 	/* Handle to release; from `LORE_EVENT_STORAGE_OPENED` */
 	Handle LoreStore
+	/* Non-zero to release the handle without flushing its stores. What the handle, and the
+	revision trees closed while it was open, wrote that no flush has written is lost once
+	nothing holds the stores. */
+	SkipFlush bool
 }
 
 type LoreStorageCloseArgsFFI struct {
 	/* Handle to release; from `LORE_EVENT_STORAGE_OPENED` */
 	Handle LoreStore
+	/* Non-zero to release the handle without flushing its stores. What the handle, and the
+	revision trees closed while it was open, wrote that no flush has written is lost once
+	nothing holds the stores. */
+	SkipFlush uint8
 }
 
 func NewLoreStorageCloseArgs(opts LoreStorageCloseArgs) (LoreStorageCloseArgsFFI, func()) {
+	valSkipFlush, cleanupSkipFlush := Newuint8(opts.SkipFlush)
 
 	cleanup := func() {
+		cleanupSkipFlush()
 	}
 
 	return LoreStorageCloseArgsFFI{
-		Handle: opts.Handle,
+		Handle:    opts.Handle,
+		SkipFlush: valSkipFlush,
 	}, cleanup
 }
 
@@ -4484,6 +4773,46 @@ func NewLoreServiceSetExecutableArgs(opts LoreServiceSetExecutableArgs) (LoreSer
 	}, cleanup
 }
 
+type LoreServiceSetExternalDirectoryArgs struct {
+	/* The new external root: an absolute path, one relative to the caller's working directory,
+	or empty for the default location in the global data directory. */
+	Path string
+	/* Point the setting at `path`, a root that holds the marker of this global data directory's
+	root ID and generation, or any marker where `external-root` is missing, and move nothing. */
+	Adopt bool
+	/* Give up the unavailable current root for a new, empty one at `path`, and move nothing. */
+	Abandon bool
+}
+
+type LoreServiceSetExternalDirectoryArgsFFI struct {
+	/* The new external root: an absolute path, one relative to the caller's working directory,
+	or empty for the default location in the global data directory. */
+	Path LoreString
+	/* Point the setting at `path`, a root that holds the marker of this global data directory's
+	root ID and generation, or any marker where `external-root` is missing, and move nothing. */
+	Adopt uint8
+	/* Give up the unavailable current root for a new, empty one at `path`, and move nothing. */
+	Abandon uint8
+}
+
+func NewLoreServiceSetExternalDirectoryArgs(opts LoreServiceSetExternalDirectoryArgs) (LoreServiceSetExternalDirectoryArgsFFI, func()) {
+	valPath, cleanupPath := NewLoreString(opts.Path)
+	valAdopt, cleanupAdopt := Newuint8(opts.Adopt)
+	valAbandon, cleanupAbandon := Newuint8(opts.Abandon)
+
+	cleanup := func() {
+		cleanupPath()
+		cleanupAdopt()
+		cleanupAbandon()
+	}
+
+	return LoreServiceSetExternalDirectoryArgsFFI{
+		Path:    valPath,
+		Adopt:   valAdopt,
+		Abandon: valAbandon,
+	}, cleanup
+}
+
 type LoreServiceSetUseAutomaticallyArgs struct {
 	/* Carry out commands in the service rather than in the process that was run */
 	Enabled bool
@@ -4806,6 +5135,9 @@ type LoreRevisionTreeCloseArgs struct {
 	Id uint64
 	/* Revision-tree handle to release */
 	Handle LoreRevisionTree
+	/* Non-zero to release the handle without flushing the stores of a closed storage handle.
+	What no flush has written is lost once nothing holds the stores. */
+	SkipFlush bool
 }
 
 type LoreRevisionTreeCloseArgsFFI struct {
@@ -4813,16 +5145,22 @@ type LoreRevisionTreeCloseArgsFFI struct {
 	Id uint64
 	/* Revision-tree handle to release */
 	Handle LoreRevisionTree
+	/* Non-zero to release the handle without flushing the stores of a closed storage handle.
+	What no flush has written is lost once nothing holds the stores. */
+	SkipFlush uint8
 }
 
 func NewLoreRevisionTreeCloseArgs(opts LoreRevisionTreeCloseArgs) (LoreRevisionTreeCloseArgsFFI, func()) {
+	valSkipFlush, cleanupSkipFlush := Newuint8(opts.SkipFlush)
 
 	cleanup := func() {
+		cleanupSkipFlush()
 	}
 
 	return LoreRevisionTreeCloseArgsFFI{
-		Id:     opts.Id,
-		Handle: opts.Handle,
+		Id:        opts.Id,
+		Handle:    opts.Handle,
+		SkipFlush: valSkipFlush,
 	}, cleanup
 }
 
@@ -5211,7 +5549,7 @@ type LoreRevisionTreeCommitArgs struct {
 	Id uint64
 	/* Loaded revision-tree handle to freeze and commit */
 	Handle LoreRevisionTree
-	/* Commit tuneables (local-only vs remote-uploading) */
+	/* Commit tuneables: the upload and a merge revision's second parent */
 	Options LoreRevisionTreeCommitOptions
 }
 
@@ -5220,7 +5558,7 @@ type LoreRevisionTreeCommitArgsFFI struct {
 	Id uint64
 	/* Loaded revision-tree handle to freeze and commit */
 	Handle LoreRevisionTree
-	/* Commit tuneables (local-only vs remote-uploading) */
+	/* Commit tuneables: the upload and a merge revision's second parent */
 	Options LoreRevisionTreeCommitOptions
 }
 
@@ -5233,5 +5571,428 @@ func NewLoreRevisionTreeCommitArgs(opts LoreRevisionTreeCommitArgs) (LoreRevisio
 		Id:      opts.Id,
 		Handle:  opts.Handle,
 		Options: opts.Options,
+	}, cleanup
+}
+
+type LoreRevisionGraphRevisionResolveArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the revision is resolved in */
+	Repository LorePartition
+	/* The revision to resolve */
+	Revision LoreRevisionIdentifier
+}
+
+type LoreRevisionGraphRevisionResolveArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the revision is resolved in */
+	Repository LorePartition
+	/* The revision to resolve */
+	Revision LoreRevisionIdentifier
+}
+
+func NewLoreRevisionGraphRevisionResolveArgs(opts LoreRevisionGraphRevisionResolveArgs) (LoreRevisionGraphRevisionResolveArgsFFI, func()) {
+
+	cleanup := func() {
+	}
+
+	return LoreRevisionGraphRevisionResolveArgsFFI{
+		Id:         opts.Id,
+		Store:      opts.Store,
+		Repository: opts.Repository,
+		Revision:   opts.Revision,
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchResolveArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is resolved in */
+	Repository LorePartition
+	/* Name of the branch to resolve, compared regardless of case. A branch whose id an older
+	version derived from its name, and that no name maps to, is found only by that name as
+	given. */
+	Name string
+}
+
+type LoreRevisionGraphBranchResolveArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is resolved in */
+	Repository LorePartition
+	/* Name of the branch to resolve, compared regardless of case. A branch whose id an older
+	version derived from its name, and that no name maps to, is found only by that name as
+	given. */
+	Name LoreString
+}
+
+func NewLoreRevisionGraphBranchResolveArgs(opts LoreRevisionGraphBranchResolveArgs) (LoreRevisionGraphBranchResolveArgsFFI, func()) {
+	valName, cleanupName := NewLoreString(opts.Name)
+
+	cleanup := func() {
+		cleanupName()
+	}
+
+	return LoreRevisionGraphBranchResolveArgsFFI{
+		Id:         opts.Id,
+		Store:      opts.Store,
+		Repository: opts.Repository,
+		Name:       valName,
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchListArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository whose branches are listed */
+	Repository LorePartition
+	/* Non-zero to list archived branches too, each with the latest revision it kept when it was
+	archived */
+	IncludeArchived bool
+	/* When non-empty, lists only the branches whose creator equals it exactly, compared
+	case-sensitively */
+	Creator string
+}
+
+type LoreRevisionGraphBranchListArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository whose branches are listed */
+	Repository LorePartition
+	/* Non-zero to list archived branches too, each with the latest revision it kept when it was
+	archived */
+	IncludeArchived uint8
+	/* When non-empty, lists only the branches whose creator equals it exactly, compared
+	case-sensitively */
+	Creator LoreString
+}
+
+func NewLoreRevisionGraphBranchListArgs(opts LoreRevisionGraphBranchListArgs) (LoreRevisionGraphBranchListArgsFFI, func()) {
+	valIncludeArchived, cleanupIncludeArchived := Newuint8(opts.IncludeArchived)
+	valCreator, cleanupCreator := NewLoreString(opts.Creator)
+
+	cleanup := func() {
+		cleanupIncludeArchived()
+		cleanupCreator()
+	}
+
+	return LoreRevisionGraphBranchListArgsFFI{
+		Id:              opts.Id,
+		Store:           opts.Store,
+		Repository:      opts.Repository,
+		IncludeArchived: valIncludeArchived,
+		Creator:         valCreator,
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchMetadataGetArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is in */
+	Repository LorePartition
+	/* Branch whose metadata is read. Not zero. */
+	Branch LoreBranchId
+	/* Key of the one entry to report, or empty to report every entry a record can carry; the
+	others are left out, with one `LORE_EVENT_LOG` warning from each location that leaves any
+	out */
+	Key string
+}
+
+type LoreRevisionGraphBranchMetadataGetArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is in */
+	Repository LorePartition
+	/* Branch whose metadata is read. Not zero. */
+	Branch LoreBranchId
+	/* Key of the one entry to report, or empty to report every entry a record can carry; the
+	others are left out, with one `LORE_EVENT_LOG` warning from each location that leaves any
+	out */
+	Key LoreString
+}
+
+func NewLoreRevisionGraphBranchMetadataGetArgs(opts LoreRevisionGraphBranchMetadataGetArgs) (LoreRevisionGraphBranchMetadataGetArgsFFI, func()) {
+	valKey, cleanupKey := NewLoreString(opts.Key)
+
+	cleanup := func() {
+		cleanupKey()
+	}
+
+	return LoreRevisionGraphBranchMetadataGetArgsFFI{
+		Id:         opts.Id,
+		Store:      opts.Store,
+		Repository: opts.Repository,
+		Branch:     opts.Branch,
+		Key:        valKey,
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchMetadataSetArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is in */
+	Repository LorePartition
+	/* Branch whose metadata is edited. Not zero. */
+	Branch LoreBranchId
+	/* Entries to set, each replacing the value its key holds */
+	Entries LoreRevisionGraphBranchMetadataEntryArray
+	/* Keys to remove. A key the metadata lacks is passed over. */
+	Remove []string
+}
+
+type LoreRevisionGraphBranchMetadataSetArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is in */
+	Repository LorePartition
+	/* Branch whose metadata is edited. Not zero. */
+	Branch LoreBranchId
+	/* Entries to set, each replacing the value its key holds */
+	Entries LoreRevisionGraphBranchMetadataEntryArrayFFI
+	/* Keys to remove. A key the metadata lacks is passed over. */
+	Remove LoreStringArrayFFI
+}
+
+func NewLoreRevisionGraphBranchMetadataSetArgs(opts LoreRevisionGraphBranchMetadataSetArgs) (LoreRevisionGraphBranchMetadataSetArgsFFI, func()) {
+	valEntries, cleanupEntries := NewLoreRevisionGraphBranchMetadataEntryArray(opts.Entries)
+	valRemove, cleanupRemove := NewLoreStringArray(opts.Remove)
+
+	cleanup := func() {
+		cleanupEntries()
+		cleanupRemove()
+	}
+
+	return LoreRevisionGraphBranchMetadataSetArgsFFI{
+		Id:         opts.Id,
+		Store:      opts.Store,
+		Repository: opts.Repository,
+		Branch:     opts.Branch,
+		Entries:    valEntries,
+		Remove:     valRemove,
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchCreateArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is created in */
+	Repository LorePartition
+	/* Name of the new branch: not empty, at most 1000 bytes, and not a branch id. No live branch
+	may hold it, compared regardless of case. */
+	Name string
+	/* Category of the new branch, at most 1000 bytes. Empty means the default category. */
+	Category string
+	/* The revision the new branch starts at. A hash makes the revision's own branch the parent,
+	and a branch makes that branch the parent, at its latest or at the revision number given. */
+	From LoreRevisionIdentifier
+	/* The id of the scope the new branch is created in, which the remote must hold live. Zero
+	names none, and the remote has the branch inherit its scope. A call that names a scope must
+	create the branch at the remote. */
+	Scope LoreScopeId
+}
+
+type LoreRevisionGraphBranchCreateArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is created in */
+	Repository LorePartition
+	/* Name of the new branch: not empty, at most 1000 bytes, and not a branch id. No live branch
+	may hold it, compared regardless of case. */
+	Name LoreString
+	/* Category of the new branch, at most 1000 bytes. Empty means the default category. */
+	Category LoreString
+	/* The revision the new branch starts at. A hash makes the revision's own branch the parent,
+	and a branch makes that branch the parent, at its latest or at the revision number given. */
+	From LoreRevisionIdentifier
+	/* The id of the scope the new branch is created in, which the remote must hold live. Zero
+	names none, and the remote has the branch inherit its scope. A call that names a scope must
+	create the branch at the remote. */
+	Scope LoreScopeId
+}
+
+func NewLoreRevisionGraphBranchCreateArgs(opts LoreRevisionGraphBranchCreateArgs) (LoreRevisionGraphBranchCreateArgsFFI, func()) {
+	valName, cleanupName := NewLoreString(opts.Name)
+	valCategory, cleanupCategory := NewLoreString(opts.Category)
+
+	cleanup := func() {
+		cleanupName()
+		cleanupCategory()
+	}
+
+	return LoreRevisionGraphBranchCreateArgsFFI{
+		Id:         opts.Id,
+		Store:      opts.Store,
+		Repository: opts.Repository,
+		Name:       valName,
+		Category:   valCategory,
+		From:       opts.From,
+		Scope:      opts.Scope,
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchArchiveArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is archived in */
+	Repository LorePartition
+	/* Branch to archive. Not zero. */
+	Branch LoreBranchId
+}
+
+type LoreRevisionGraphBranchArchiveArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is archived in */
+	Repository LorePartition
+	/* Branch to archive. Not zero. */
+	Branch LoreBranchId
+}
+
+func NewLoreRevisionGraphBranchArchiveArgs(opts LoreRevisionGraphBranchArchiveArgs) (LoreRevisionGraphBranchArchiveArgsFFI, func()) {
+
+	cleanup := func() {
+	}
+
+	return LoreRevisionGraphBranchArchiveArgsFFI{
+		Id:         opts.Id,
+		Store:      opts.Store,
+		Repository: opts.Repository,
+		Branch:     opts.Branch,
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchSyncArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is synced in */
+	Repository LorePartition
+	/* Branch whose local latest the call syncs. Not zero. */
+	Branch LoreBranchId
+	/* The revision to sync the local latest to: a revision on the branch, the branch point the
+	branch starts from, or a revision number on the branch or its latest. All zero names the
+	branch's latest. */
+	Target LoreRevisionIdentifier
+	/* How the call syncs */
+	Options LoreRevisionGraphBranchSyncOptions
+}
+
+type LoreRevisionGraphBranchSyncArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is synced in */
+	Repository LorePartition
+	/* Branch whose local latest the call syncs. Not zero. */
+	Branch LoreBranchId
+	/* The revision to sync the local latest to: a revision on the branch, the branch point the
+	branch starts from, or a revision number on the branch or its latest. All zero names the
+	branch's latest. */
+	Target LoreRevisionIdentifier
+	/* How the call syncs */
+	Options LoreRevisionGraphBranchSyncOptions
+}
+
+func NewLoreRevisionGraphBranchSyncArgs(opts LoreRevisionGraphBranchSyncArgs) (LoreRevisionGraphBranchSyncArgsFFI, func()) {
+
+	cleanup := func() {
+	}
+
+	return LoreRevisionGraphBranchSyncArgsFFI{
+		Id:         opts.Id,
+		Store:      opts.Store,
+		Repository: opts.Repository,
+		Branch:     opts.Branch,
+		Target:     opts.Target,
+		Options:    opts.Options,
+	}, cleanup
+}
+
+type LoreRevisionGraphBranchPushArgs struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is pushed in */
+	Repository LorePartition
+	/* Branch whose local history the call publishes. Not zero. */
+	Branch LoreBranchId
+	/* How the call pushes */
+	Options LoreRevisionGraphBranchPushOptions
+}
+
+type LoreRevisionGraphBranchPushArgsFFI struct {
+	/* Caller-chosen id echoed back in every event this surface defines for the call. Separate
+	from `globals.correlation_id`. */
+	Id uint64
+	/* Open storage handle the call reaches the repository through */
+	Store LoreStore
+	/* Repository the branch is pushed in */
+	Repository LorePartition
+	/* Branch whose local history the call publishes. Not zero. */
+	Branch LoreBranchId
+	/* How the call pushes */
+	Options LoreRevisionGraphBranchPushOptions
+}
+
+func NewLoreRevisionGraphBranchPushArgs(opts LoreRevisionGraphBranchPushArgs) (LoreRevisionGraphBranchPushArgsFFI, func()) {
+
+	cleanup := func() {
+	}
+
+	return LoreRevisionGraphBranchPushArgsFFI{
+		Id:         opts.Id,
+		Store:      opts.Store,
+		Repository: opts.Repository,
+		Branch:     opts.Branch,
+		Options:    opts.Options,
 	}, cleanup
 }

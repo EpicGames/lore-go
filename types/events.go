@@ -48,8 +48,8 @@ func (arr LoreRepositoryVerifyFragmentMatchEventDataArrayFFI) Get(index int) Lor
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	slice := unsafe.Slice((*LoreRepositoryVerifyFragmentMatchEventData)(unsafe.Pointer(arr.Ptr)), arr.Count)
-	return slice[index]
+	slice := unsafe.Slice((*LoreRepositoryVerifyFragmentMatchEventDataFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	return slice[index].Clone()
 }
 
 func (arr LoreRepositoryVerifyFragmentMatchEventDataArrayFFI) Clone() []LoreRepositoryVerifyFragmentMatchEventData {
@@ -59,9 +59,13 @@ func (arr LoreRepositoryVerifyFragmentMatchEventDataArrayFFI) Clone() []LoreRepo
 	if arr.Ptr == 0 {
 		panic("nil FFI array data pointer despite non-zero count")
 	}
-	cDataSlice := unsafe.Slice((*LoreRepositoryVerifyFragmentMatchEventData)(unsafe.Pointer(arr.Ptr)), arr.Count)
+	// The native elements are FFI-layout structs whose strings and arrays point
+	// into memory the library frees after the call; deep-copy each one.
+	cDataSlice := unsafe.Slice((*LoreRepositoryVerifyFragmentMatchEventDataFFI)(unsafe.Pointer(arr.Ptr)), arr.Count)
 	result := make([]LoreRepositoryVerifyFragmentMatchEventData, arr.Count)
-	copy(result, cDataSlice)
+	for i := range cDataSlice {
+		result[i] = cDataSlice[i].Clone()
+	}
 	return result
 }
 
@@ -74,21 +78,8 @@ type LoreProgressEventData struct {
 	/* Placeholder field; carries no meaningful value. */
 	Unused uint32
 }
-type LoreErrorEventDataFFI struct {
-	/* The error code, matching one of the error codes. */
-	ErrorType uint32
-	/* The underlying error message. */
-	ErrorInner LoreString
-}
-
-type LoreErrorEventData struct {
-	/* The error code, matching one of the error codes. */
-	ErrorType uint32
-	/* The underlying error message. */
-	ErrorInner string
-}
 type LoreCompleteEventDataFFI struct {
-	/* The completion status code of the operation. */
+	/* `0` on success, or the failure's `lore_error_code_t` value. */
 	Status int32
 	/* The error detail for the operation. The empty default detail on
 	success; the populated detail on failure. */
@@ -96,7 +87,7 @@ type LoreCompleteEventDataFFI struct {
 }
 
 type LoreCompleteEventData struct {
-	/* The completion status code of the operation. */
+	/* `0` on success, or the failure's `lore_error_code_t` value. */
 	Status int32
 	/* The error detail for the operation. The empty default detail on
 	success; the populated detail on failure. */
@@ -244,6 +235,8 @@ type LoreAuthIdentityEventDataFFI struct {
 	Expires uint64
 	/* Cached token (only populated when requested) */
 	Token LoreString
+	/* The token's claims as a JSON object (only populated when requested) */
+	Claims LoreString
 }
 
 type LoreAuthIdentityEventData struct {
@@ -259,6 +252,8 @@ type LoreAuthIdentityEventData struct {
 	Expires uint64
 	/* Cached token (only populated when requested) */
 	Token string
+	/* The token's claims as a JSON object (only populated when requested) */
+	Claims string
 }
 type LoreBranchCreateEventDataFFI struct {
 	/* Name of the created branch. */
@@ -757,7 +752,7 @@ type LoreRevisionSyncProgressEventDataFFI struct {
 	FileUpdateTotal uintptr
 	/* Number of files deleted so far. */
 	FileDelete uintptr
-	/* Total number of files to delete. */
+	/* Total number of files to delete, which can grow while a sync runs. */
 	FileDeleteTotal uintptr
 	/* Number of files merged automatically so far. */
 	FileAutomerge uintptr
@@ -778,7 +773,7 @@ type LoreRevisionSyncProgressEventData struct {
 	FileUpdateTotal uintptr
 	/* Number of files deleted so far. */
 	FileDelete uintptr
-	/* Total number of files to delete. */
+	/* Total number of files to delete, which can grow while a sync runs. */
 	FileDeleteTotal uintptr
 	/* Number of files merged automatically so far. */
 	FileAutomerge uintptr
@@ -1377,7 +1372,8 @@ type LoreFileInfoEventDataFFI struct {
 	FlagAdded uint8
 	/* Set when the entry is in conflict. */
 	FlagConflict uint8
-	/* File mode bits. */
+	/* File mode bits 0 to 12, the caller's, of which Lore reads bit 0 as the executable bit.
+	Bits 13 to 15, which Lore reserves, read as zero. */
 	Mode uint16
 	/* Size of the entry in the repository, in bytes. */
 	Size uint64
@@ -1408,7 +1404,8 @@ type LoreFileInfoEventData struct {
 	FlagAdded bool
 	/* Set when the entry is in conflict. */
 	FlagConflict bool
-	/* File mode bits. */
+	/* File mode bits 0 to 12, the caller's, of which Lore reads bit 0 as the executable bit.
+	Bits 13 to 15, which Lore reserves, read as zero. */
 	Mode uint16
 	/* Size of the entry in the repository, in bytes. */
 	Size uint64
@@ -2418,7 +2415,8 @@ type LoreRepositoryInstanceEventDataFFI struct {
 	the path no longer exists on disk, 2 when the path holds a repository
 	whose `.lore/instance` names a different instance (superseded by a
 	re-create or re-clone), 3 when the path holds no readable
-	`.lore/instance` at all */
+	`.lore/instance` at all, 4 when the registration's data is missing from
+	the local store or malformed, which leaves every other field zero or empty */
 	Stale uint8
 }
 
@@ -2437,7 +2435,8 @@ type LoreRepositoryInstanceEventData struct {
 	the path no longer exists on disk, 2 when the path holds a repository
 	whose `.lore/instance` names a different instance (superseded by a
 	re-create or re-clone), 3 when the path holds no readable
-	`.lore/instance` at all */
+	`.lore/instance` at all, 4 when the registration's data is missing from
+	the local store or malformed, which leaves every other field zero or empty */
 	Stale bool
 }
 type LoreRepositoryVerifyStateBeginEventDataFFI struct {
@@ -2603,7 +2602,8 @@ type LoreRepositoryStateDumpNodeEventDataFFI struct {
 	Parent uint32
 	/* Identifier of the next sibling node. */
 	Sibling uint32
-	/* File mode of the node. */
+	/* File mode of the node, bits 0 to 12, the caller's. Bits 13 to 15, which Lore reserves,
+	read as zero. */
 	Mode uint16
 	/* Size of the node's content in bytes. */
 	Size uint64
@@ -2622,7 +2622,8 @@ type LoreRepositoryStateDumpNodeEventData struct {
 	Parent uint32
 	/* Identifier of the next sibling node. */
 	Sibling uint32
-	/* File mode of the node. */
+	/* File mode of the node, bits 0 to 12, the caller's. Bits 13 to 15, which Lore reserves,
+	read as zero. */
 	Mode uint16
 	/* Size of the node's content in bytes. */
 	Size uint64
@@ -2666,6 +2667,10 @@ type LoreRepositoryStatusRevisionEventDataFFI struct {
 	RemoteAuthorized uint8
 	/* Branch exists on the remote and the query returned a latest revisoin (possibly zero if branch does not exist on remote) */
 	RemoteBranchExist uint8
+	/* No valid login reached the remote: none is stored for its server, it expired and could not
+	be refreshed, or the remote rejected the token presented. Set where `remote_available` is
+	zero too, since a login refused at the connect leaves the remote unreachable. */
+	RemoteUnauthenticated uint8
 }
 
 type LoreRepositoryStatusRevisionEventData struct {
@@ -2703,6 +2708,10 @@ type LoreRepositoryStatusRevisionEventData struct {
 	RemoteAuthorized bool
 	/* Branch exists on the remote and the query returned a latest revisoin (possibly zero if branch does not exist on remote) */
 	RemoteBranchExist bool
+	/* No valid login reached the remote: none is stored for its server, it expired and could not
+	be refreshed, or the remote rejected the token presented. Set where `remote_available` is
+	zero too, since a login refused at the connect leaves the remote unreachable. */
+	RemoteUnauthenticated bool
 }
 type LoreRepositoryStatusFileEventDataFFI struct {
 	/* Path of the file, relative to the root of the working tree. */
@@ -3211,6 +3220,9 @@ type LoreRevisionSyncTargetEventDataFFI struct {
 	RemoteAvailable uint8
 	/* Remote branch query returned an authoritative answer, identity is authorized to access the repository. */
 	RemoteAuthorized uint8
+	/* No valid login reached the remote: none is stored for its server, it expired and could not
+	be refreshed, or the remote rejected the token presented. */
+	RemoteUnauthenticated uint8
 }
 
 type LoreRevisionSyncTargetEventData struct {
@@ -3238,6 +3250,9 @@ type LoreRevisionSyncTargetEventData struct {
 	RemoteAvailable bool
 	/* Remote branch query returned an authoritative answer, identity is authorized to access the repository. */
 	RemoteAuthorized bool
+	/* No valid login reached the remote: none is stored for its server, it expired and could not
+	be refreshed, or the remote rejected the token presented. */
+	RemoteUnauthenticated bool
 }
 type LoreRevisionSyncFileEventDataFFI struct {
 	/* Path of the file, relative to the root of the working tree. */
@@ -3670,7 +3685,8 @@ type LoreRevisionTreeResolvePathCompleteEventDataFFI struct {
 	Repository LoreRepositoryId
 	/* Revision the resolved node belongs to. */
 	Revision LoreHash
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
@@ -3683,7 +3699,8 @@ type LoreRevisionTreeResolvePathCompleteEventData struct {
 	Repository LoreRepositoryId
 	/* Revision the resolved node belongs to. */
 	Revision LoreHash
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreRevisionTreeChildEventDataFFI struct {
@@ -3700,7 +3717,8 @@ type LoreRevisionTreeChildEventDataFFI struct {
 	/* The change staged on the node, as a `LoreNodeStagedAction`. A child
 	staged for deletion is still listed, carrying the deletion here. */
 	StagedAction uint32
-	/* The file mode bits. */
+	/* The node's mode, bits 0 to 12, the caller's, of which Lore reads bit 0 as the executable
+	bit. Bits 13 to 15, which Lore reserves, read as zero. */
 	Mode uint16
 	/* The size of the node's content in bytes. */
 	Size uint64
@@ -3724,7 +3742,8 @@ type LoreRevisionTreeChildEventData struct {
 	/* The change staged on the node, as a `LoreNodeStagedAction`. A child
 	staged for deletion is still listed, carrying the deletion here. */
 	StagedAction uint32
-	/* The file mode bits. */
+	/* The node's mode, bits 0 to 12, the caller's, of which Lore reads bit 0 as the executable
+	bit. Bits 13 to 15, which Lore reserves, read as zero. */
 	Mode uint16
 	/* The size of the node's content in bytes. */
 	Size uint64
@@ -3751,7 +3770,8 @@ type LoreRevisionTreeNodeInfoEventDataFFI struct {
 	/* The change staged on the node, as a `LoreNodeStagedAction`. A node
 	staged for deletion still reports, carrying the deletion here. */
 	StagedAction uint32
-	/* The file mode bits. */
+	/* The node's mode, bits 0 to 12, the caller's, of which Lore reads bit 0 as the executable
+	bit. Bits 13 to 15, which Lore reserves, read as zero. */
 	Mode uint16
 	/* The size of the node's content in bytes. */
 	Size uint64
@@ -3759,7 +3779,8 @@ type LoreRevisionTreeNodeInfoEventDataFFI struct {
 	Address LoreAddress
 	/* The preserved file id of the node. */
 	FileId LoreContext
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
@@ -3781,7 +3802,8 @@ type LoreRevisionTreeNodeInfoEventData struct {
 	/* The change staged on the node, as a `LoreNodeStagedAction`. A node
 	staged for deletion still reports, carrying the deletion here. */
 	StagedAction uint32
-	/* The file mode bits. */
+	/* The node's mode, bits 0 to 12, the caller's, of which Lore reads bit 0 as the executable
+	bit. Bits 13 to 15, which Lore reserves, read as zero. */
 	Mode uint16
 	/* The size of the node's content in bytes. */
 	Size uint64
@@ -3789,7 +3811,8 @@ type LoreRevisionTreeNodeInfoEventData struct {
 	Address LoreAddress
 	/* The preserved file id of the node. */
 	FileId LoreContext
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreRevisionTreeNodePathEventDataFFI struct {
@@ -3822,7 +3845,8 @@ type LoreRevisionTreeAddCompleteEventDataFFI struct {
 	EntryId uint64
 	/* The newly-added node. */
 	NodeId uint32
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
@@ -3831,7 +3855,8 @@ type LoreRevisionTreeAddCompleteEventData struct {
 	EntryId uint64
 	/* The newly-added node. */
 	NodeId uint32
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreRevisionTreeDeleteCompleteEventDataFFI struct {
@@ -3840,7 +3865,8 @@ type LoreRevisionTreeDeleteCompleteEventDataFFI struct {
 	/* How many nodes the entry's subtree removed, staged and discarded
 	together. Zero on failure, whatever part of the subtree was removed. */
 	NodeCount uint64
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
@@ -3850,7 +3876,8 @@ type LoreRevisionTreeDeleteCompleteEventData struct {
 	/* How many nodes the entry's subtree removed, staged and discarded
 	together. Zero on failure, whatever part of the subtree was removed. */
 	NodeCount uint64
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreRevisionTreeModifyCompleteEventDataFFI struct {
@@ -3858,7 +3885,8 @@ type LoreRevisionTreeModifyCompleteEventDataFFI struct {
 	EntryId uint64
 	/* The modified node. */
 	NodeId uint32
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
@@ -3867,7 +3895,8 @@ type LoreRevisionTreeModifyCompleteEventData struct {
 	EntryId uint64
 	/* The modified node. */
 	NodeId uint32
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreRevisionTreeMoveCompleteEventDataFFI struct {
@@ -3875,7 +3904,8 @@ type LoreRevisionTreeMoveCompleteEventDataFFI struct {
 	EntryId uint64
 	/* The moved node. */
 	NodeId uint32
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
@@ -3884,20 +3914,23 @@ type LoreRevisionTreeMoveCompleteEventData struct {
 	EntryId uint64
 	/* The moved node. */
 	NodeId uint32
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreRevisionTreeMetadataSetCompleteEventDataFFI struct {
 	/* Correlation id of the entry this reports, not of the call. */
 	EntryId uint64
-	/* The outcome of the call. */
+	/* The outcome: the code of the failure that ended it, while `Complete` reports the
+	verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
 type LoreRevisionTreeMetadataSetCompleteEventData struct {
 	/* Correlation id of the entry this reports, not of the call. */
 	EntryId uint64
-	/* The outcome of the call. */
+	/* The outcome: the code of the failure that ended it, while `Complete` reports the
+	verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreRevisionTreeMetadataGetCompleteEventDataFFI struct {
@@ -3962,7 +3995,8 @@ type LoreRevisionTreeListChildrenBeginEventDataFFI struct {
 	Repository LoreRepositoryId
 	/* Revision the listed children belong to. */
 	Revision LoreHash
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
@@ -3973,7 +4007,8 @@ type LoreRevisionTreeListChildrenBeginEventData struct {
 	Repository LoreRepositoryId
 	/* Revision the listed children belong to. */
 	Revision LoreHash
-	/* The outcome of the call. */
+	/* The outcome: on a failure of the State, any code of the State's error set, while
+	`Complete` reports the verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreRevisionTreeInfoEventDataFFI struct {
@@ -3991,7 +4026,8 @@ type LoreRevisionTreeInfoEventDataFFI struct {
 	AuthorIdentity LoreString
 	/* The number of metadata keys on the revision. */
 	MetadataKeyCount uint32
-	/* The outcome of the call. */
+	/* The outcome: the code of the failure that ended it, while `Complete` reports the
+	verb's own code. */
 	ErrorCode LoreErrorCode
 }
 
@@ -4010,7 +4046,8 @@ type LoreRevisionTreeInfoEventData struct {
 	AuthorIdentity string
 	/* The number of metadata keys on the revision. */
 	MetadataKeyCount uint32
-	/* The outcome of the call. */
+	/* The outcome: the code of the failure that ended it, while `Complete` reports the
+	verb's own code. */
 	ErrorCode LoreErrorCode
 }
 type LoreStorageMutableLoadItemCompleteEventDataFFI struct {
@@ -4217,6 +4254,24 @@ type LoreServiceStatusEventDataFFI struct {
 	ConnectionCount uint32
 	/* Number of SWFS mounts currently active. */
 	SwfsMountCount uint32
+	/* The path of the caller's external root, empty where its setting can't be read or there is
+	no global data directory. Reported whether or not the service is running. */
+	ExternalRoot LoreString
+	/* Whether the external root can be used. Reported whether or not the service is running. */
+	ExternalRootState LoreExternalRootState
+	/* The number of old external directory roots listed to be removed, 0 where the list can't be
+	read. Reported whether or not the service is running. */
+	ExternalLeftovers uint32
+	/* Whether the service runs inside a program that doesn't serve from its own executable, as the
+	Lore CLI does: 1 if so, else 0. */
+	Embedded uint8
+	/* The canonical path of each global data directory the service mounts virtual instances
+	for. */
+	MountedGlobalDataDirectories LoreStringArrayFFI
+	/* The path of each virtual instance the service mounts. */
+	MountedPaths LoreStringArrayFFI
+	/* The service's process ID. */
+	ProcessId uint32
 }
 
 type LoreServiceStatusEventData struct {
@@ -4230,6 +4285,24 @@ type LoreServiceStatusEventData struct {
 	ConnectionCount uint32
 	/* Number of SWFS mounts currently active. */
 	SwfsMountCount uint32
+	/* The path of the caller's external root, empty where its setting can't be read or there is
+	no global data directory. Reported whether or not the service is running. */
+	ExternalRoot string
+	/* Whether the external root can be used. Reported whether or not the service is running. */
+	ExternalRootState LoreExternalRootState
+	/* The number of old external directory roots listed to be removed, 0 where the list can't be
+	read. Reported whether or not the service is running. */
+	ExternalLeftovers uint32
+	/* Whether the service runs inside a program that doesn't serve from its own executable, as the
+	Lore CLI does: 1 if so, else 0. */
+	Embedded bool
+	/* The canonical path of each global data directory the service mounts virtual instances
+	for. */
+	MountedGlobalDataDirectories []string
+	/* The path of each virtual instance the service mounts. */
+	MountedPaths []string
+	/* The service's process ID. */
+	ProcessId uint32
 }
 type LoreServiceMessageEventDataFFI struct {
 	/* The severity level of the log message. */
@@ -4269,7 +4342,9 @@ type LoreStorageGetFragmentEventDataFFI struct {
 	/* The byte offset of this leaf within the item's content. */
 	Offset uint64
 	/* The leaf's fragment, describing `bytes`: the compression among its flags, the payload size
-	and the content size the payload expands to. */
+	and the content size the payload expands to. A hole of the content arrives as a
+	`LORE_EVENT_STORAGE_GET_FRAGMENT` whose fragment has a `size_payload` of zero and no
+	payload, covering `size_content` bytes that read as zeros. */
 	Fragment LoreFragmentFFI
 	/* The leaf's payload, compressed as `fragment` states. */
 	Bytes LoreBytesFFI
@@ -4283,7 +4358,9 @@ type LoreStorageGetFragmentEventData struct {
 	/* The byte offset of this leaf within the item's content. */
 	Offset uint64
 	/* The leaf's fragment, describing `bytes`: the compression among its flags, the payload size
-	and the content size the payload expands to. */
+	and the content size the payload expands to. A hole of the content arrives as a
+	`LORE_EVENT_STORAGE_GET_FRAGMENT` whose fragment has a `size_payload` of zero and no
+	payload, covering `size_content` bytes that read as zeros. */
 	Fragment LoreFragment
 	/* The leaf's payload, compressed as `fragment` states. */
 	Bytes LoreBytes
@@ -4491,14 +4568,340 @@ type LoreRepositoryInstanceCloneCompleteEventData struct {
 	/* Files whose data was copied */
 	CopiedFileCount uint64
 }
+type LoreRevisionGraphBranchEventDataFFI struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The location that holds the branch. */
+	Location LoreBranchLocation
+	/* Branch identifier. */
+	Branch LoreBranchId
+	/* Branch name. */
+	Name LoreString
+	/* Branch category. */
+	Category LoreString
+	/* The branch's latest revision at this location. */
+	Latest LoreHash
+	/* The branch's branch point, then those of the branches it descends from, nearest first. */
+	Stack LoreBranchPointArrayFFI
+	/* Identifier of the user who created the branch. */
+	Creator LoreString
+	/* Time the branch was created, in milliseconds since the Unix epoch. */
+	Created uint64
+	/* Set when the branch is protected. */
+	Protect uint8
+	/* Set when the branch is archived. */
+	Archived uint8
+	/* Set when the local latest isn't known to be on the remote's history line for the branch, the
+	remote latest or a revision it reaches along first parents, as after a commit the remote
+	doesn't have yet. Zero on a remote record. */
+	Divergent uint8
+}
+
+type LoreRevisionGraphBranchEventData struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The location that holds the branch. */
+	Location LoreBranchLocation
+	/* Branch identifier. */
+	Branch LoreBranchId
+	/* Branch name. */
+	Name string
+	/* Branch category. */
+	Category string
+	/* The branch's latest revision at this location. */
+	Latest LoreHash
+	/* The branch's branch point, then those of the branches it descends from, nearest first. */
+	Stack LoreBranchPointArray
+	/* Identifier of the user who created the branch. */
+	Creator string
+	/* Time the branch was created, in milliseconds since the Unix epoch. */
+	Created uint64
+	/* Set when the branch is protected. */
+	Protect bool
+	/* Set when the branch is archived. */
+	Archived bool
+	/* Set when the local latest isn't known to be on the remote's history line for the branch, the
+	remote latest or a revision it reaches along first parents, as after a commit the remote
+	doesn't have yet. Zero on a remote record. */
+	Divergent bool
+}
+type LoreRevisionGraphInstanceEventDataFFI struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* Always `LORE_BRANCH_LOCATION_LOCAL`, since the local store records instances. */
+	Location LoreBranchLocation
+	/* The instance's id from its registration. */
+	InstanceId LoreInstanceId
+	/* The instance's working directory, as registered. */
+	Path LoreString
+	/* The instance's current branch. */
+	Branch LoreBranchId
+	/* The instance's current revision. */
+	Revision LoreHash
+	/* 0 when the instance is live, 1 when the registered path no longer exists, 2 when the path
+	holds a different instance, which superseded this one, and 3 when the path holds no
+	readable checkout. */
+	Stale uint8
+}
+
+type LoreRevisionGraphInstanceEventData struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* Always `LORE_BRANCH_LOCATION_LOCAL`, since the local store records instances. */
+	Location LoreBranchLocation
+	/* The instance's id from its registration. */
+	InstanceId LoreInstanceId
+	/* The instance's working directory, as registered. */
+	Path string
+	/* The instance's current branch. */
+	Branch LoreBranchId
+	/* The instance's current revision. */
+	Revision LoreHash
+	/* 0 when the instance is live, 1 when the registered path no longer exists, 2 when the path
+	holds a different instance, which superseded this one, and 3 when the path holds no
+	readable checkout. */
+	Stale bool
+}
+type LoreRevisionGraphRevisionEventDataFFI struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The location that resolved the revision. */
+	Location LoreBranchLocation
+	/* The revision's hash. */
+	RevisionHash LoreHash
+	/* The revision's number. */
+	RevisionNumber uint64
+	/* The branch the revision was created on. Zero when the location doesn't record it. */
+	Branch LoreBranchId
+}
+
+type LoreRevisionGraphRevisionEventData struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The location that resolved the revision. */
+	Location LoreBranchLocation
+	/* The revision's hash. */
+	RevisionHash LoreHash
+	/* The revision's number. */
+	RevisionNumber uint64
+	/* The branch the revision was created on. Zero when the location doesn't record it. */
+	Branch LoreBranchId
+}
+type LoreRevisionGraphLocationCompleteEventDataFFI struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The location this outcome is for. */
+	Location LoreBranchLocation
+	/* The number of record events the call emitted for this location, instance records included. */
+	Records uint64
+	/* The location's outcome. Code 0 on success, including when the location doesn't hold the
+	object. */
+	Error LoreErrorDetailFFI
+}
+
+type LoreRevisionGraphLocationCompleteEventData struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The location this outcome is for. */
+	Location LoreBranchLocation
+	/* The number of record events the call emitted for this location, instance records included. */
+	Records uint64
+	/* The location's outcome. Code 0 on success, including when the location doesn't hold the
+	object. */
+	Error LoreErrorDetail
+}
+type LoreRevisionGraphBranchMetadataEventDataFFI struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The location that holds the entry. */
+	Location LoreBranchLocation
+	/* Branch identifier. */
+	Branch LoreBranchId
+	/* The entry's key. */
+	Key LoreString
+	/* The entry's value, with the type it's stored with. */
+	Value LoreMetadataFFI
+}
+
+type LoreRevisionGraphBranchMetadataEventData struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The location that holds the entry. */
+	Location LoreBranchLocation
+	/* Branch identifier. */
+	Branch LoreBranchId
+	/* The entry's key. */
+	Key string
+	/* The entry's value, with the type it's stored with. */
+	Value LoreMetadata
+}
+type LoreRevisionGraphBranchSyncedEventDataFFI struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The branch the call syncs. */
+	Branch LoreBranchId
+	/* The local latest the call read. Where the call failed, the local latest it last observed. */
+	PreviousLocalLatest LoreHash
+	/* The local latest when the call finished. Where the call failed, the local latest it last
+	observed, as `previous_local_latest` holds it. */
+	LocalLatest LoreHash
+}
+
+type LoreRevisionGraphBranchSyncedEventData struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The branch the call syncs. */
+	Branch LoreBranchId
+	/* The local latest the call read. Where the call failed, the local latest it last observed. */
+	PreviousLocalLatest LoreHash
+	/* The local latest when the call finished. Where the call failed, the local latest it last
+	observed, as `previous_local_latest` holds it. */
+	LocalLatest LoreHash
+}
+type LoreBranchMergeLinkPinConflictEventDataFFI struct {
+	/* The mount path of the divergent link. */
+	LinkPath LoreString
+	/* The repository both sides point at. */
+	Repository LoreRepositoryId
+	/* The row this branch holds. */
+	Mine LoreLinkPinSideDataFFI
+	/* The row the merged branch holds. */
+	Theirs LoreLinkPinSideDataFFI
+}
+
+type LoreBranchMergeLinkPinConflictEventData struct {
+	/* The mount path of the divergent link. */
+	LinkPath string
+	/* The repository both sides point at. */
+	Repository LoreRepositoryId
+	/* The row this branch holds. */
+	Mine LoreLinkPinSideData
+	/* The row the merged branch holds. */
+	Theirs LoreLinkPinSideData
+}
+type LoreBranchMergeLinkPinResolvedEventDataFFI struct {
+	/* The mount path of the settled link. */
+	LinkPath LoreString
+	/* The side the row was settled to. */
+	Resolution LoreLinkPinResolution
+}
+
+type LoreBranchMergeLinkPinResolvedEventData struct {
+	/* The mount path of the settled link. */
+	LinkPath string
+	/* The side the row was settled to. */
+	Resolution LoreLinkPinResolution
+}
+type LoreStoragePutStatsEventDataFFI struct {
+	/* Items the call ran. */
+	Items uint64
+	/* Of `items`, those that failed. */
+	ItemsFailed uint64
+	/* What the call's fragment writes cost. */
+	Fragments LoreFragmentStatsDataFFI
+}
+
+type LoreStoragePutStatsEventData struct {
+	/* Items the call ran. */
+	Items uint64
+	/* Of `items`, those that failed. */
+	ItemsFailed uint64
+	/* What the call's fragment writes cost. */
+	Fragments LoreFragmentStatsData
+}
+type LoreRevisionGraphBranchPushedEventDataFFI struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The branch the call pushes. */
+	Branch LoreBranchId
+	/* The last revision the call published. Where it published none, the local latest when the
+	call succeeds, and zero when it fails. */
+	RevisionHash LoreHash
+	/* The revision number of `revision_hash` on the remote, zero where `revision_hash` is zero. */
+	RevisionNumber uint64
+	/* Set where the remote published `revision_hash` as a fast-forward merge onto a remote latest
+	that had moved. */
+	FastForwardMerged uint8
+	/* The remote latest when the call finished. */
+	RemoteLatest LoreHash
+	/* The local latest when the call finished. */
+	LocalLatest LoreHash
+}
+
+type LoreRevisionGraphBranchPushedEventData struct {
+	/* The `id` from the call's arguments. */
+	Id uint64
+	/* The branch the call pushes. */
+	Branch LoreBranchId
+	/* The last revision the call published. Where it published none, the local latest when the
+	call succeeds, and zero when it fails. */
+	RevisionHash LoreHash
+	/* The revision number of `revision_hash` on the remote, zero where `revision_hash` is zero. */
+	RevisionNumber uint64
+	/* Set where the remote published `revision_hash` as a fast-forward merge onto a remote latest
+	that had moved. */
+	FastForwardMerged bool
+	/* The remote latest when the call finished. */
+	RemoteLatest LoreHash
+	/* The local latest when the call finished. */
+	LocalLatest LoreHash
+}
+type LoreScopeEventDataFFI struct {
+	/* Scope ID. */
+	Id LoreScopeId
+	/* Scope name, empty for an archived scope. */
+	Name LoreString
+	/* Identifier of the user who created the scope, empty for the default scope and in a dry run. */
+	Creator LoreString
+	/* Creation time of the scope, in milliseconds since the Unix epoch, zero for the default
+	scope and in a dry run. */
+	Created uint64
+	/* Set when the scope has been archived. */
+	Archived uint8
+}
+
+type LoreScopeEventData struct {
+	/* Scope ID. */
+	Id LoreScopeId
+	/* Scope name, empty for an archived scope. */
+	Name string
+	/* Identifier of the user who created the scope, empty for the default scope and in a dry run. */
+	Creator string
+	/* Creation time of the scope, in milliseconds since the Unix epoch, zero for the default
+	scope and in a dry run. */
+	Created uint64
+	/* Set when the scope has been archived. */
+	Archived bool
+}
+type LoreBranchScopeEventDataFFI struct {
+	/* Branch identifier. */
+	Branch LoreBranchId
+	/* Identifier of the branch's scope. */
+	Scope LoreScopeId
+	/* Name of the scope: `default` for the default scope, and otherwise the name the remote
+	answered, empty where the name is unknown, as offline, or the scope is archived. */
+	Name LoreString
+	/* Set where the branch isn't on the remote yet and the scope is the one it inherits from its
+	parent branch. */
+	Inherited uint8
+}
+
+type LoreBranchScopeEventData struct {
+	/* Branch identifier. */
+	Branch LoreBranchId
+	/* Identifier of the branch's scope. */
+	Scope LoreScopeId
+	/* Name of the scope: `default` for the default scope, and otherwise the name the remote
+	answered, empty where the name is unknown, as offline, or the scope is archived. */
+	Name string
+	/* Set where the branch isn't on the remote yet and the scope is the one it inherits from its
+	parent branch. */
+	Inherited bool
+}
 
 func (e *LoreEventFFI) asProgressEventDataFFI() *LoreProgressEventDataFFI {
 	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
 	return (*LoreProgressEventDataFFI)(unionPtr)
-}
-func (e *LoreEventFFI) asErrorEventDataFFI() *LoreErrorEventDataFFI {
-	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
-	return (*LoreErrorEventDataFFI)(unionPtr)
 }
 func (e *LoreEventFFI) asCompleteEventDataFFI() *LoreCompleteEventDataFFI {
 	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
@@ -5476,13 +5879,71 @@ func (e *LoreEventFFI) asRepositoryInstanceCloneCompleteEventDataFFI() *LoreRepo
 	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
 	return (*LoreRepositoryInstanceCloneCompleteEventDataFFI)(unionPtr)
 }
+func (e *LoreEventFFI) asRevisionGraphBranchEventDataFFI() *LoreRevisionGraphBranchEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreRevisionGraphBranchEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asRevisionGraphInstanceEventDataFFI() *LoreRevisionGraphInstanceEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreRevisionGraphInstanceEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asRevisionGraphRevisionEventDataFFI() *LoreRevisionGraphRevisionEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreRevisionGraphRevisionEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asRevisionGraphLocationCompleteEventDataFFI() *LoreRevisionGraphLocationCompleteEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreRevisionGraphLocationCompleteEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asRevisionGraphBranchMetadataEventDataFFI() *LoreRevisionGraphBranchMetadataEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreRevisionGraphBranchMetadataEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asRevisionGraphBranchSyncedEventDataFFI() *LoreRevisionGraphBranchSyncedEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreRevisionGraphBranchSyncedEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asBranchMergeLinkPinConflictEventDataFFI() *LoreBranchMergeLinkPinConflictEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreBranchMergeLinkPinConflictEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asBranchMergeLinkPinResolvedEventDataFFI() *LoreBranchMergeLinkPinResolvedEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreBranchMergeLinkPinResolvedEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asStoragePutStatsEventDataFFI() *LoreStoragePutStatsEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreStoragePutStatsEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asRevisionGraphBranchPushedEventDataFFI() *LoreRevisionGraphBranchPushedEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreRevisionGraphBranchPushedEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asScopeCreateEventDataFFI() *LoreScopeEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreScopeEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asScopeInfoEventDataFFI() *LoreScopeEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreScopeEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asScopeRenameEventDataFFI() *LoreScopeEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreScopeEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asScopeArchiveEventDataFFI() *LoreScopeEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreScopeEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asBranchScopeEventDataFFI() *LoreBranchScopeEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreBranchScopeEventDataFFI)(unionPtr)
+}
 
 func (e *LoreEventFFI) GetData() any {
 	switch e.Tag {
 	case LoreEventTag_PROGRESS:
 		return e.asProgressEventDataFFI()
-	case LoreEventTag_ERROR:
-		return e.asErrorEventDataFFI()
 	case LoreEventTag_COMPLETE:
 		return e.asCompleteEventDataFFI()
 	case LoreEventTag_METADATA:
@@ -5971,6 +6432,36 @@ func (e *LoreEventFFI) GetData() any {
 		return e.asRepositoryInstanceCloneProgressEventDataFFI()
 	case LoreEventTag_REPOSITORY_INSTANCE_CLONE_COMPLETE:
 		return e.asRepositoryInstanceCloneCompleteEventDataFFI()
+	case LoreEventTag_REVISION_GRAPH_BRANCH:
+		return e.asRevisionGraphBranchEventDataFFI()
+	case LoreEventTag_REVISION_GRAPH_INSTANCE:
+		return e.asRevisionGraphInstanceEventDataFFI()
+	case LoreEventTag_REVISION_GRAPH_REVISION:
+		return e.asRevisionGraphRevisionEventDataFFI()
+	case LoreEventTag_REVISION_GRAPH_LOCATION_COMPLETE:
+		return e.asRevisionGraphLocationCompleteEventDataFFI()
+	case LoreEventTag_REVISION_GRAPH_BRANCH_METADATA:
+		return e.asRevisionGraphBranchMetadataEventDataFFI()
+	case LoreEventTag_REVISION_GRAPH_BRANCH_SYNCED:
+		return e.asRevisionGraphBranchSyncedEventDataFFI()
+	case LoreEventTag_BRANCH_MERGE_LINK_PIN_CONFLICT:
+		return e.asBranchMergeLinkPinConflictEventDataFFI()
+	case LoreEventTag_BRANCH_MERGE_LINK_PIN_RESOLVED:
+		return e.asBranchMergeLinkPinResolvedEventDataFFI()
+	case LoreEventTag_STORAGE_PUT_STATS:
+		return e.asStoragePutStatsEventDataFFI()
+	case LoreEventTag_REVISION_GRAPH_BRANCH_PUSHED:
+		return e.asRevisionGraphBranchPushedEventDataFFI()
+	case LoreEventTag_SCOPE_CREATE:
+		return e.asScopeCreateEventDataFFI()
+	case LoreEventTag_SCOPE_INFO:
+		return e.asScopeInfoEventDataFFI()
+	case LoreEventTag_SCOPE_RENAME:
+		return e.asScopeRenameEventDataFFI()
+	case LoreEventTag_SCOPE_ARCHIVE:
+		return e.asScopeArchiveEventDataFFI()
+	case LoreEventTag_BRANCH_SCOPE:
+		return e.asBranchScopeEventDataFFI()
 	default:
 		return nil
 	}
@@ -5979,12 +6470,6 @@ func (e *LoreEventFFI) GetData() any {
 func (e *LoreProgressEventDataFFI) Clone() LoreProgressEventData {
 	return LoreProgressEventData{
 		Unused: e.Unused,
-	}
-}
-func (e *LoreErrorEventDataFFI) Clone() LoreErrorEventData {
-	return LoreErrorEventData{
-		ErrorType:  e.ErrorType,
-		ErrorInner: e.ErrorInner.Clone(),
 	}
 }
 func (e *LoreCompleteEventDataFFI) Clone() LoreCompleteEventData {
@@ -6051,6 +6536,7 @@ func (e *LoreAuthIdentityEventDataFFI) Clone() LoreAuthIdentityEventData {
 		AuthorizedDomains: e.AuthorizedDomains.Clone(),
 		Expires:           e.Expires,
 		Token:             e.Token.Clone(),
+		Claims:            e.Claims.Clone(),
 	}
 }
 func (e *LoreBranchCreateEventDataFFI) Clone() LoreBranchCreateEventData {
@@ -7057,6 +7543,7 @@ func (e *LoreRepositoryStatusRevisionEventDataFFI) Clone() LoreRepositoryStatusR
 		RemoteAvailable:            e.RemoteAvailable != 0,
 		RemoteAuthorized:           e.RemoteAuthorized != 0,
 		RemoteBranchExist:          e.RemoteBranchExist != 0,
+		RemoteUnauthenticated:      e.RemoteUnauthenticated != 0,
 	}
 }
 func (e *LoreRepositoryStatusFileEventDataFFI) Clone() LoreRepositoryStatusFileEventData {
@@ -7249,18 +7736,19 @@ func (e *LoreRevisionResolveEventDataFFI) Clone() LoreRevisionResolveEventData {
 }
 func (e *LoreRevisionSyncTargetEventDataFFI) Clone() LoreRevisionSyncTargetEventData {
 	return LoreRevisionSyncTargetEventData{
-		Remote:               e.Remote.Clone(),
-		Repository:           e.Repository,
-		Branch:               e.Branch,
-		BranchName:           e.BranchName.Clone(),
-		SourceRevision:       e.SourceRevision,
-		SourceRevisionNumber: e.SourceRevisionNumber,
-		TargetRevision:       e.TargetRevision,
-		TargetRevisionNumber: e.TargetRevisionNumber,
-		IsLatest:             e.IsLatest != 0,
-		Local:                e.Local != 0,
-		RemoteAvailable:      e.RemoteAvailable != 0,
-		RemoteAuthorized:     e.RemoteAuthorized != 0,
+		Remote:                e.Remote.Clone(),
+		Repository:            e.Repository,
+		Branch:                e.Branch,
+		BranchName:            e.BranchName.Clone(),
+		SourceRevision:        e.SourceRevision,
+		SourceRevisionNumber:  e.SourceRevisionNumber,
+		TargetRevision:        e.TargetRevision,
+		TargetRevisionNumber:  e.TargetRevisionNumber,
+		IsLatest:              e.IsLatest != 0,
+		Local:                 e.Local != 0,
+		RemoteAvailable:       e.RemoteAvailable != 0,
+		RemoteAuthorized:      e.RemoteAuthorized != 0,
+		RemoteUnauthenticated: e.RemoteUnauthenticated != 0,
 	}
 }
 func (e *LoreRevisionSyncFileEventDataFFI) Clone() LoreRevisionSyncFileEventData {
@@ -7652,11 +8140,18 @@ func (e *LoreBranchPushStatsEventDataFFI) Clone() LoreBranchPushStatsEventData {
 }
 func (e *LoreServiceStatusEventDataFFI) Clone() LoreServiceStatusEventData {
 	return LoreServiceStatusEventData{
-		Running:         e.Running != 0,
-		BinaryPath:      e.BinaryPath.Clone(),
-		UptimeMs:        e.UptimeMs,
-		ConnectionCount: e.ConnectionCount,
-		SwfsMountCount:  e.SwfsMountCount,
+		Running:                      e.Running != 0,
+		BinaryPath:                   e.BinaryPath.Clone(),
+		UptimeMs:                     e.UptimeMs,
+		ConnectionCount:              e.ConnectionCount,
+		SwfsMountCount:               e.SwfsMountCount,
+		ExternalRoot:                 e.ExternalRoot.Clone(),
+		ExternalRootState:            e.ExternalRootState,
+		ExternalLeftovers:            e.ExternalLeftovers,
+		Embedded:                     e.Embedded != 0,
+		MountedGlobalDataDirectories: e.MountedGlobalDataDirectories.Clone(),
+		MountedPaths:                 e.MountedPaths.Clone(),
+		ProcessId:                    e.ProcessId,
 	}
 }
 func (e *LoreServiceMessageEventDataFFI) Clone() LoreServiceMessageEventData {
@@ -7752,6 +8247,116 @@ func (e *LoreRepositoryInstanceCloneCompleteEventDataFFI) Clone() LoreRepository
 		CopiedFileCount:      e.CopiedFileCount,
 	}
 }
+func (e *LoreRevisionGraphBranchEventDataFFI) Clone() LoreRevisionGraphBranchEventData {
+	return LoreRevisionGraphBranchEventData{
+		Id:        e.Id,
+		Location:  e.Location,
+		Branch:    e.Branch,
+		Name:      e.Name.Clone(),
+		Category:  e.Category.Clone(),
+		Latest:    e.Latest,
+		Stack:     e.Stack.Clone(),
+		Creator:   e.Creator.Clone(),
+		Created:   e.Created,
+		Protect:   e.Protect != 0,
+		Archived:  e.Archived != 0,
+		Divergent: e.Divergent != 0,
+	}
+}
+func (e *LoreRevisionGraphInstanceEventDataFFI) Clone() LoreRevisionGraphInstanceEventData {
+	return LoreRevisionGraphInstanceEventData{
+		Id:         e.Id,
+		Location:   e.Location,
+		InstanceId: e.InstanceId,
+		Path:       e.Path.Clone(),
+		Branch:     e.Branch,
+		Revision:   e.Revision,
+		Stale:      e.Stale != 0,
+	}
+}
+func (e *LoreRevisionGraphRevisionEventDataFFI) Clone() LoreRevisionGraphRevisionEventData {
+	return LoreRevisionGraphRevisionEventData{
+		Id:             e.Id,
+		Location:       e.Location,
+		RevisionHash:   e.RevisionHash,
+		RevisionNumber: e.RevisionNumber,
+		Branch:         e.Branch,
+	}
+}
+func (e *LoreRevisionGraphLocationCompleteEventDataFFI) Clone() LoreRevisionGraphLocationCompleteEventData {
+	return LoreRevisionGraphLocationCompleteEventData{
+		Id:       e.Id,
+		Location: e.Location,
+		Records:  e.Records,
+		Error:    e.Error.Clone(),
+	}
+}
+func (e *LoreRevisionGraphBranchMetadataEventDataFFI) Clone() LoreRevisionGraphBranchMetadataEventData {
+	return LoreRevisionGraphBranchMetadataEventData{
+		Id:       e.Id,
+		Location: e.Location,
+		Branch:   e.Branch,
+		Key:      e.Key.Clone(),
+		Value:    e.Value.Clone(),
+	}
+}
+func (e *LoreRevisionGraphBranchSyncedEventDataFFI) Clone() LoreRevisionGraphBranchSyncedEventData {
+	return LoreRevisionGraphBranchSyncedEventData{
+		Id:                  e.Id,
+		Branch:              e.Branch,
+		PreviousLocalLatest: e.PreviousLocalLatest,
+		LocalLatest:         e.LocalLatest,
+	}
+}
+func (e *LoreBranchMergeLinkPinConflictEventDataFFI) Clone() LoreBranchMergeLinkPinConflictEventData {
+	return LoreBranchMergeLinkPinConflictEventData{
+		LinkPath:   e.LinkPath.Clone(),
+		Repository: e.Repository,
+		Mine:       e.Mine.Clone(),
+		Theirs:     e.Theirs.Clone(),
+	}
+}
+func (e *LoreBranchMergeLinkPinResolvedEventDataFFI) Clone() LoreBranchMergeLinkPinResolvedEventData {
+	return LoreBranchMergeLinkPinResolvedEventData{
+		LinkPath:   e.LinkPath.Clone(),
+		Resolution: e.Resolution,
+	}
+}
+func (e *LoreStoragePutStatsEventDataFFI) Clone() LoreStoragePutStatsEventData {
+	return LoreStoragePutStatsEventData{
+		Items:       e.Items,
+		ItemsFailed: e.ItemsFailed,
+		Fragments:   e.Fragments.Clone(),
+	}
+}
+func (e *LoreRevisionGraphBranchPushedEventDataFFI) Clone() LoreRevisionGraphBranchPushedEventData {
+	return LoreRevisionGraphBranchPushedEventData{
+		Id:                e.Id,
+		Branch:            e.Branch,
+		RevisionHash:      e.RevisionHash,
+		RevisionNumber:    e.RevisionNumber,
+		FastForwardMerged: e.FastForwardMerged != 0,
+		RemoteLatest:      e.RemoteLatest,
+		LocalLatest:       e.LocalLatest,
+	}
+}
+func (e *LoreScopeEventDataFFI) Clone() LoreScopeEventData {
+	return LoreScopeEventData{
+		Id:       e.Id,
+		Name:     e.Name.Clone(),
+		Creator:  e.Creator.Clone(),
+		Created:  e.Created,
+		Archived: e.Archived != 0,
+	}
+}
+func (e *LoreBranchScopeEventDataFFI) Clone() LoreBranchScopeEventData {
+	return LoreBranchScopeEventData{
+		Branch:    e.Branch,
+		Scope:     e.Scope,
+		Name:      e.Name.Clone(),
+		Inherited: e.Inherited != 0,
+	}
+}
 
 // Clone creates a Go-native copy of the event data
 // This copy is safe to keep after the callback returns
@@ -7761,11 +8366,6 @@ func (e *LoreEventFFI) Clone() LoreEvent {
 		return LoreEvent{
 			Tag:  e.Tag,
 			Data: e.asProgressEventDataFFI().Clone(),
-		}
-	case LoreEventTag_ERROR:
-		return LoreEvent{
-			Tag:  e.Tag,
-			Data: e.asErrorEventDataFFI().Clone(),
 		}
 	case LoreEventTag_COMPLETE:
 		return LoreEvent{
@@ -8986,6 +9586,81 @@ func (e *LoreEventFFI) Clone() LoreEvent {
 		return LoreEvent{
 			Tag:  e.Tag,
 			Data: e.asRepositoryInstanceCloneCompleteEventDataFFI().Clone(),
+		}
+	case LoreEventTag_REVISION_GRAPH_BRANCH:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asRevisionGraphBranchEventDataFFI().Clone(),
+		}
+	case LoreEventTag_REVISION_GRAPH_INSTANCE:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asRevisionGraphInstanceEventDataFFI().Clone(),
+		}
+	case LoreEventTag_REVISION_GRAPH_REVISION:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asRevisionGraphRevisionEventDataFFI().Clone(),
+		}
+	case LoreEventTag_REVISION_GRAPH_LOCATION_COMPLETE:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asRevisionGraphLocationCompleteEventDataFFI().Clone(),
+		}
+	case LoreEventTag_REVISION_GRAPH_BRANCH_METADATA:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asRevisionGraphBranchMetadataEventDataFFI().Clone(),
+		}
+	case LoreEventTag_REVISION_GRAPH_BRANCH_SYNCED:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asRevisionGraphBranchSyncedEventDataFFI().Clone(),
+		}
+	case LoreEventTag_BRANCH_MERGE_LINK_PIN_CONFLICT:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asBranchMergeLinkPinConflictEventDataFFI().Clone(),
+		}
+	case LoreEventTag_BRANCH_MERGE_LINK_PIN_RESOLVED:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asBranchMergeLinkPinResolvedEventDataFFI().Clone(),
+		}
+	case LoreEventTag_STORAGE_PUT_STATS:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asStoragePutStatsEventDataFFI().Clone(),
+		}
+	case LoreEventTag_REVISION_GRAPH_BRANCH_PUSHED:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asRevisionGraphBranchPushedEventDataFFI().Clone(),
+		}
+	case LoreEventTag_SCOPE_CREATE:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asScopeCreateEventDataFFI().Clone(),
+		}
+	case LoreEventTag_SCOPE_INFO:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asScopeInfoEventDataFFI().Clone(),
+		}
+	case LoreEventTag_SCOPE_RENAME:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asScopeRenameEventDataFFI().Clone(),
+		}
+	case LoreEventTag_SCOPE_ARCHIVE:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asScopeArchiveEventDataFFI().Clone(),
+		}
+	case LoreEventTag_BRANCH_SCOPE:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asBranchScopeEventDataFFI().Clone(),
 		}
 	default:
 		return LoreEvent{

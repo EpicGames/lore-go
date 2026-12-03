@@ -3835,9 +3835,9 @@ func TestLoreRepositoryStatusParallel(t *testing.T) {
 					if _, ok := event.GetData().(*types.LoreRepositoryStatusFileEventDataFFI); ok {
 						fileEventCount++
 					}
-				case types.LoreEventTag_ERROR:
-					if errData, ok := event.GetData().(*types.LoreErrorEventDataFFI); ok {
-						errorMessages = append(errorMessages, errData.ErrorInner.String())
+				case types.LoreEventTag_COMPLETE:
+					if data, ok := event.GetData().(*types.LoreCompleteEventDataFFI); ok && data.Status != 0 {
+						errorMessages = append(errorMessages, data.Error.Message.String())
 					}
 				}
 			}

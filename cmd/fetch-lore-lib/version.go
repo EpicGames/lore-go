@@ -4,7 +4,7 @@
 package main
 
 const (
-	loreVersion         = "v0.14.0"
+	loreVersion         = "v0.15.0"
 	loreRevision        = ""
 	loreSiblingRevision = ""
 	loreBranch          = ""

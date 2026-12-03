@@ -415,7 +415,6 @@ Events are delivered via the callback as `lore_event_t`. Use the `tag` field to 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -447,7 +446,6 @@ Events are delivered via the callback as `lore_event_t`. Use the `tag` field to 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -480,7 +478,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -517,7 +514,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func AuthLogout(
@@ -544,7 +540,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func AuthClear(
@@ -565,6 +560,10 @@ local token, returns the raw user ID. For remote resolution with proper
 authorization, use `lore_auth_user_info` which queries the remote
 authentication service.
 
+When `user_ids` is empty, the call resolves the current user:
+`globals.identity`, else the identity the repository's config records, else
+the first identity stored for the auth endpoint.
+
 When `auth_endpoint` is empty, the call reads it from the repository's
 remote, and first refreshes an expired stored token unless the call
 supplies a token. The refresh contacts the auth service and replaces the
@@ -575,11 +574,27 @@ with a locally stored token also with an `AUTH_USER_TOKEN` event. Its
 `token` holds the cached identity token when `with_identity_token` is set,
 and is empty otherwise.
 
-When `with_access_token` is set, the call requires a repository and
-additionally emits one `AUTH_IDENTITY` event carrying the
-repository-scoped authorization (access) token for the current user. A
+With `globals.offline` set, or `globals.local` set and neither
+`with_access_token` nor `with_claims`, and an empty `auth_endpoint`, the
+identities resolve without connecting and no token is refreshed, from the
+stored logins whose token the domain of the repository's remote accepts. A
+supplied token is used as given. Without `globals.identity` or a recorded
+identity, the current user is the first such login at each auth URL. Without
+a supplied token, the call fails with `NotAuthenticated` when the current
+user has no such login, and a requested identity without one gets no
+`AUTH_USER_TOKEN` event. With `with_access_token` or `with_claims`, a
+`globals.offline` call fails with `NoRemote` after resolving the identities
+as above.
+
+When `with_access_token` or `with_claims` is set, the call requires a
+repository and additionally emits one `AUTH_IDENTITY` event for the
+repository-scoped authorization (access) token of the current user. A
 valid cached token is reused. Otherwise a token exchange is performed
-against the auth service.
+against the auth service. The event's `token` holds the token when
+`with_access_token` is set, and its `claims` hold the token's claims as a
+JSON object when `with_claims` is set. Each is empty otherwise. With
+`with_claims`, the call fails with `NotSupported` when the token is not a
+JWT.
 
 # Events
 
@@ -592,7 +607,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -602,7 +616,7 @@ These events are emitted by all interface functions:
 |-----|-----------|-------------|
 | `LORE_EVENT_AUTH_USER_INFO` | `lore_auth_user_info_event_data_t` | Emitted with the resolved user id and display name |
 | `LORE_EVENT_AUTH_USER_TOKEN` | `lore_auth_user_token_event_data_t` | Emitted before `AUTH_USER_INFO` for an identity with a cached token, with the token details; `token` is empty unless `with_identity_token` is set |
-| `LORE_EVENT_AUTH_IDENTITY` | `lore_auth_identity_event_data_t` | Emitted when `with_access_token` is set, carries the repository-scoped authorization token for the current user | */
+| `LORE_EVENT_AUTH_IDENTITY` | `lore_auth_identity_event_data_t` | Emitted when `with_access_token` or `with_claims` is set, with the repository-scoped authorization token and its claims as requested | */
 func AuthLocalUserInfo(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreAuthLocalUserInfoArgsFFI,
@@ -631,7 +645,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -653,7 +666,11 @@ func AuthLoginInteractive(
 	}
 }
 
-/* Create a new branch in the repository.
+/* Create a new branch in the repository, in the scope `scope` names by ID or by name, or without
+one in the scope it inherits from its parent. Naming a scope asks the remote for it, and a scope
+the remote doesn't hold, or an archived one, fails before the branch is created. A create whose
+`id` names an archived branch restores it in the scope `scope` names, and without one the branch
+keeps its scope.
 
 # Events
 
@@ -666,7 +683,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -675,6 +691,7 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_BRANCH_CREATE` | `lore_branch_create_event_data_t` | Emitted when the branch has been successfully created, includes branch name and id |
+| `LORE_EVENT_BRANCH_SCOPE` | `lore_branch_scope_event_data_t` | Emitted after a create that doesn't restore the branch, with the scope it is created in or inherits, unless the local store fails to read the scope it inherits |
 
 ## Link Events
 
@@ -705,7 +722,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -713,7 +729,8 @@ These events are emitted by all interface functions:
 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
-| `LORE_EVENT_BRANCH_INFO` | `lore_branch_info_event_data_t` | Emitted with branch metadata (name, id, category, protection status, etc.) | */
+| `LORE_EVENT_BRANCH_INFO` | `lore_branch_info_event_data_t` | Emitted with branch metadata (name, id, category, protection status, etc.) |
+| `LORE_EVENT_BRANCH_SCOPE` | `lore_branch_scope_event_data_t` | Emitted after `BRANCH_INFO`, with the branch's scope, unless the local store fails to read the scope of a branch the remote doesn't hold | */
 func BranchInfo(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreBranchInfoArgsFFI,
@@ -738,7 +755,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -778,7 +794,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -811,7 +826,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -833,6 +847,10 @@ func BranchUnprotect(
 
 /* Archive a branch in the repository.
 
+The current branch is refused with `LORE_ERROR_CODE_DELETE_CURRENT`. A layer or link that
+fails to archive the branch is logged as a warning naming its repository, and the call does
+not fail for it.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -844,7 +862,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -864,7 +881,9 @@ func BranchArchive(
 	}
 }
 
-/* List all branches in the repository.
+/* List the local branches of the repository, or the remote's branches when `remote` is set in
+`lore_global_args_t`. A remote listing ignores `archived` in `lore_branch_list_args_t`, and a
+remote that can't be reached or listed fails the call.
 
 # Events
 
@@ -877,7 +896,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -886,7 +904,7 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_BRANCH_LIST_BEGIN` | `lore_branch_list_begin_event_data_t` | Emitted before branch list entries begin streaming |
-| `LORE_EVENT_BRANCH_LIST_ENTRY` | `lore_branch_list_entry_event_data_t` | Emitted for each branch in the repository |
+| `LORE_EVENT_BRANCH_LIST_ENTRY` | `lore_branch_list_entry_event_data_t` | Emitted for each listed branch |
 | `LORE_EVENT_BRANCH_LIST_END` | `lore_branch_list_end_event_data_t` | Emitted after all branch entries have been streamed | */
 func BranchList(
 	globals *types.LoreGlobalArgsFFI,
@@ -912,7 +930,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -934,6 +951,39 @@ func BranchMergeAbort(
 	}
 }
 
+/* List every conflict the open merge still holds, files and link rows alike.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
+
+## Branch Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_BRANCH_MERGE_CONFLICT_FILE` | `lore_branch_merge_conflict_file_event_data_t` | Emitted for each file still in conflict |
+| `LORE_EVENT_BRANCH_MERGE_LINK_PIN_CONFLICT` | `lore_branch_merge_link_pin_conflict_event_data_t` | Emitted for each link row still awaiting a side | */
+func BranchMergeConflictsList(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreBranchMergeConflictsListArgsFFI,
+) *LoreCall[types.LoreBranchMergeConflictsListArgsFFI] {
+	return &LoreCall[types.LoreBranchMergeConflictsListArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.BranchMergeConflictsList,
+	}
+}
+
 /* Mark conflicting files in a merge as unresolved.
 
 # Events
@@ -947,7 +997,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -981,7 +1030,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1029,7 +1077,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1038,6 +1085,7 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_BRANCH_MERGE_RESOLVE_FILE` | `lore_branch_merge_resolve_file_event_data_t` | Emitted for each file that was marked as resolved |
+| `LORE_EVENT_BRANCH_MERGE_LINK_PIN_RESOLVED` | `lore_branch_merge_link_pin_resolved_event_data_t` | Emitted for each link row settled, naming the side it was settled to |
 | `LORE_EVENT_BRANCH_MERGE_RESOLVE_REVISION` | `lore_branch_merge_resolve_revision_event_data_t` | Emitted with the updated staged revision after resolve completes | */
 func BranchMergeResolve(
 	globals *types.LoreGlobalArgsFFI,
@@ -1063,7 +1111,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1072,6 +1119,7 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_BRANCH_MERGE_RESOLVE_FILE` | `lore_branch_merge_resolve_file_event_data_t` | Emitted for each file resolved by keeping "mine" |
+| `LORE_EVENT_BRANCH_MERGE_LINK_PIN_RESOLVED` | `lore_branch_merge_link_pin_resolved_event_data_t` | Emitted for each link row settled, naming the side it was settled to |
 | `LORE_EVENT_BRANCH_MERGE_RESOLVE_REVISION` | `lore_branch_merge_resolve_revision_event_data_t` | Emitted with the updated staged revision | */
 func BranchMergeResolveMine(
 	globals *types.LoreGlobalArgsFFI,
@@ -1097,7 +1145,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1106,6 +1153,7 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_BRANCH_MERGE_RESOLVE_FILE` | `lore_branch_merge_resolve_file_event_data_t` | Emitted for each file resolved by keeping "theirs" |
+| `LORE_EVENT_BRANCH_MERGE_LINK_PIN_RESOLVED` | `lore_branch_merge_link_pin_resolved_event_data_t` | Emitted for each link row settled, naming the side it was settled to |
 | `LORE_EVENT_BRANCH_MERGE_RESOLVE_REVISION` | `lore_branch_merge_resolve_revision_event_data_t` | Emitted with the updated staged revision | */
 func BranchMergeResolveTheirs(
 	globals *types.LoreGlobalArgsFFI,
@@ -1131,7 +1179,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1166,7 +1213,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1177,6 +1223,7 @@ These events are emitted by all interface functions:
 | `LORE_EVENT_BRANCH_MERGE_START_BEGIN` | `lore_branch_merge_start_begin_event_data_t` | Emitted when merge begins, includes source branch and revision info |
 | `LORE_EVENT_BRANCH_MERGE_START_END` | `lore_branch_merge_start_end_event_data_t` | Emitted when merge operation completes, includes sync stats and conflict flag |
 | `LORE_EVENT_BRANCH_MERGE_CONFLICT_FILE` | `lore_branch_merge_conflict_file_event_data_t` | Emitted for each file with an unresolved merge conflict |
+| `LORE_EVENT_BRANCH_MERGE_LINK_PIN_CONFLICT` | `lore_branch_merge_link_pin_conflict_event_data_t` | Emitted for each link row both branches changed, which the merge holds open |
 | `LORE_EVENT_REVISION_SYNC_PROGRESS` | `lore_revision_sync_progress_event_data_t` | Emitted during the apply_diff phase of the merge |
 | `LORE_EVENT_REVISION_SYNC_FILE` | `lore_revision_sync_file_event_data_t` | Emitted for each file modified during merge realization |
 | `LORE_EVENT_FILE_STAGE_FILE` | `lore_file_stage_file_event_data_t` | Emitted for each file staged for deletion during merge realization |
@@ -1210,7 +1257,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1250,7 +1296,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1283,7 +1328,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1316,7 +1360,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1395,7 +1438,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1428,7 +1470,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1461,7 +1502,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1494,7 +1534,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1542,7 +1581,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1575,7 +1613,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1608,7 +1645,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1641,7 +1677,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1674,7 +1709,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func FileMetadataSet(
@@ -1701,7 +1735,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1740,7 +1773,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1778,7 +1810,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1816,7 +1847,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1852,7 +1882,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1878,7 +1907,12 @@ func FileStageMove(
 /* Mark files as dirty in the staged state without staging their content.
 
 Action is determined by checking filesystem existence and current revision state
-(modify, add, delete, or revert-add). Respects ignore and view filters.
+(modify, add, delete, or revert-add). Respects ignore and view filters. With `check_dirty`, a
+file the current revision holds is marked modified only where its name as the file system spells
+it differs from the name Lore holds for it, a rename marked with `lore dirty move` included, its
+size or its mode from that revision, or its modified time from its modified-time record, and a
+file that matches has its dirty mark cleared, unless it is staged or marked moved, or lies in a
+folder of a linked repository that another link also mounts.
 
 # Events
 
@@ -1891,7 +1925,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -1916,7 +1949,15 @@ func FileDirty(
 
 Updates the source node's parent/name and flags it with `DirtyMove`, propagating
 `Dirty` to both the old and new parent directories. For directories, the move
-is propagated recursively to children. No filesystem access is performed.
+is propagated recursively to children. The destination path then names the moved
+node. A node the destination held is marked deleted, at the destination, or at its
+committed path where a dirty move had put it at the destination; one holding a staged
+change is staged for deletion. A destination that is a link's mount fails with
+`NotSupported`. A move onto a directory a dirty move put there whose committed directory
+now lies inside it, or onto a node one put there whose committed directory is gone, or onto
+a directory only marked added holding a node whose committed path another unstaged node
+holds, fails with an internal error, the staged state unchanged; `lore_file_stage_move`
+takes such a move. No filesystem access is performed.
 
 # Events
 
@@ -1929,9 +1970,18 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
-| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
+
+## File Events
+
+Emitted only where the node the destination held holds a staged change:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_FILE_STAGE_BEGIN` | `lore_file_stage_begin_event_data_t` | Emitted when the staging of its deletion begins |
+| `LORE_EVENT_FILE_STAGE_FILE` | `lore_file_stage_file_event_data_t` | Emitted for each file of it staged for deletion |
+| `LORE_EVENT_FILE_STAGE_END` | `lore_file_stage_end_event_data_t` | Emitted when the staging of its deletion completes | */
 func FileDirtyMove(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreFileDirtyMoveArgsFFI,
@@ -1959,7 +2009,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func FileDirtyCopy(
@@ -1986,7 +2035,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2023,7 +2071,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2056,7 +2103,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2089,7 +2135,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2120,7 +2165,6 @@ Fails with error code 9 (not supported) when a path is inside a link, and change
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2153,7 +2197,6 @@ Fails with error code 9 (not supported) when a path is inside a link, and change
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2186,7 +2229,6 @@ Fails with error code 9 (not supported) when a path is inside a link.
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2223,7 +2265,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2257,7 +2298,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2295,7 +2335,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2329,7 +2368,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2350,6 +2388,141 @@ func LockFileRelease(
 	}
 }
 
+/* Create a scope in the repository, under the ID the arguments name or a new one. A create of an
+archived scope's ID restores the scope under the name. The name `default`, a name a branch
+can't take, an ID that isn't valid and the default scope's ID fail with
+`LORE_ERROR_CODE_INVALID_ARGUMENTS` before the remote is asked.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
+
+## Scope Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_SCOPE_CREATE` | `lore_scope_event_data_t` | Emitted with the created or restored scope | */
+func ScopeCreate(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreScopeCreateArgsFFI,
+) *LoreCall[types.LoreScopeCreateArgsFFI] {
+	return &LoreCall[types.LoreScopeCreateArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.ScopeCreate,
+	}
+}
+
+/* Retrieve a scope of the repository by its ID, which names an archived scope too, or by the name
+of a live scope.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
+
+## Scope Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_SCOPE_INFO` | `lore_scope_event_data_t` | Emitted with the scope | */
+func ScopeInfo(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreScopeInfoArgsFFI,
+) *LoreCall[types.LoreScopeInfoArgsFFI] {
+	return &LoreCall[types.LoreScopeInfoArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.ScopeInfo,
+	}
+}
+
+/* Rename a live scope of the repository. The default scope's ID fails with
+`LORE_ERROR_CODE_INVALID_ARGUMENTS` before the remote is asked.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
+
+## Scope Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_SCOPE_RENAME` | `lore_scope_event_data_t` | Emitted with the renamed scope | */
+func ScopeRename(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreScopeRenameArgsFFI,
+) *LoreCall[types.LoreScopeRenameArgsFFI] {
+	return &LoreCall[types.LoreScopeRenameArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.ScopeRename,
+	}
+}
+
+/* Archive a scope of the repository: its name stops naming it, and its ID, its record and the
+branches in it stay. The default scope's ID fails with `LORE_ERROR_CODE_INVALID_ARGUMENTS`
+before the remote is asked.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
+
+## Scope Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_SCOPE_ARCHIVE` | `lore_scope_event_data_t` | Emitted with the archived scope | */
+func ScopeArchive(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreScopeArchiveArgsFFI,
+) *LoreCall[types.LoreScopeArchiveArgsFFI] {
+	return &LoreCall[types.LoreScopeArchiveArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.ScopeArchive,
+	}
+}
+
 /* Add a link to another repository.
 
 # Events
@@ -2363,7 +2536,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2399,7 +2571,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2432,7 +2603,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2465,7 +2635,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2498,7 +2667,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2531,7 +2699,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2570,7 +2737,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2581,6 +2747,7 @@ These events are emitted by all interface functions:
 | `LORE_EVENT_REPOSITORY_CLONE_BEGIN` | `lore_repository_clone_begin_event_data_t` | Emitted when clone begins, includes remote URL and target path |
 | `LORE_EVENT_REPOSITORY_CLONE_PROGRESS` | `lore_repository_clone_progress_event_data_t` | Emitted periodically during clone with progress data |
 | `LORE_EVENT_REPOSITORY_CLONE_END` | `lore_repository_clone_end_event_data_t` | Emitted only when the clone succeeds; `LORE_EVENT_COMPLETE` reports the outcome of every clone |
+| `LORE_EVENT_REPOSITORY_INSTANCE` | `lore_repository_instance_event_data_t` | Over a shared store, one for each instance registration the clone prunes, as `lore_repository_instance_prune` reports it |
 | `LORE_EVENT_REVISION_SYNC_TARGET` | `lore_revision_sync_target_event_data_t` | Emitted after resolving the target revision to sync during clone |
 | `LORE_EVENT_REVISION_SYNC_FILE` | `lore_revision_sync_file_event_data_t` | Emitted for each file written during initial sync |
 | `LORE_EVENT_REVISION_SYNC_PROGRESS` | `lore_revision_sync_progress_event_data_t` | Emitted periodically during initial file sync |
@@ -2611,7 +2778,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2644,7 +2810,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2680,7 +2845,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2713,7 +2877,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func RepositoryDelete(
@@ -2724,6 +2887,49 @@ func RepositoryDelete(
 		globals:  globals,
 		args:     args,
 		execFunc: native.RepositoryDelete,
+	}
+}
+
+/* Rename a Lore repository on the remote server to `name` in `lore_repository_rename_args_t`.
+The repository keeps its ID.
+
+`repository_url` is a URL, or a repository name or ID on the remote of the repository at
+`repository_path` in `lore_global_args_t`. An ID is sent as is. When `repository_url` is
+empty, the call renames the repository of the instance at `repository_path`.
+
+On failure, `status` is error code 9 (not supported) when the remote cannot rename
+repositories, and error code 54 (rename incomplete) when the remote can have stopped the
+rename after its checks passed. Error codes 28 (disconnected) and 31 (slow down) can also
+follow a rename the remote started. The same rename, made again, completes it, and a rename
+back to the old name abandons it. A repeat that fails because another repository holds the
+new name is abandoned in the same way, by a rename back to the old name. Make the repeat by URL and ID, `<remote_url>/<id>`, which
+the message of error code 54 names: a repeat by the old name can fail, since the remote can
+already have released that name. A caller that must repeat without reading the message
+addresses the repository by URL and ID from the start, as `lore_repository_info` reports
+them.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
+func RepositoryRename(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRepositoryRenameArgsFFI,
+) *LoreCall[types.LoreRepositoryRenameArgsFFI] {
+	return &LoreCall[types.LoreRepositoryRenameArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RepositoryRename,
 	}
 }
 
@@ -2740,7 +2946,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func RepositoryFlush(
@@ -2767,7 +2972,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func RepositoryGc(
@@ -2799,7 +3003,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func RepositoryRelease(
@@ -2826,7 +3029,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2859,7 +3061,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func LayerRemove(
@@ -2886,7 +3087,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2919,7 +3119,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2952,7 +3151,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -2987,7 +3185,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3020,7 +3217,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3056,7 +3252,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3094,7 +3289,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3128,7 +3322,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3163,7 +3356,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3197,7 +3389,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3230,7 +3421,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3264,7 +3454,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3312,7 +3501,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3345,7 +3533,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3378,7 +3565,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3411,7 +3597,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func RevisionMetadataSet(
@@ -3438,7 +3623,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3487,7 +3671,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3531,7 +3714,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3575,7 +3757,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3619,7 +3800,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3654,7 +3834,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3688,7 +3867,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3723,7 +3901,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3757,7 +3934,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3791,7 +3967,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3825,7 +4000,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3858,7 +4032,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3891,7 +4064,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -3899,7 +4071,7 @@ These events are emitted by all interface functions:
 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
-| `LORE_EVENT_SHARED_STORE_LIST` | `lore_shared_store_list_event_data_t` | Emitted on success carrying every registered shared store, and the instances using each when `include_instances` is set | */
+| `LORE_EVENT_SHARED_STORE_LIST` | `lore_shared_store_list_event_data_t` | Emitted on success carrying every registered shared store, and the instances using each when `include_instances` is set, leaving out an instance registration the store can't read, which a `LORE_EVENT_LOG` warning counts. A store another process still holds once the listing has waited 3 seconds in all is carried without its instances, and a `LORE_EVENT_LOG` warning names it. With `include_instances` set and a service running in another process, the listing runs in the service, so this includes a store the calling process holds | */
 func SharedStoreList(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreSharedStoreListArgsFFI,
@@ -3924,7 +4096,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func SharedStoreSetUseAutomatically(
@@ -3941,16 +4112,15 @@ func SharedStoreSetUseAutomatically(
 /* Open a content-addressed storage handle.
 
 A disk-backed handle claims its stores for this process until it is released, so
-another process using the same stores waits until then. The claim ends once the
-flush `lore_storage_close` starts has finished and every revision tree loaded
-against the handle has been closed.
+another process using the same stores waits until then. The claim ends once
+`lore_storage_close`, and `lore_revision_tree_close` of every revision tree
+loaded against the handle, have completed.
 
 # Events
 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_STORAGE_OPENED` | `lore_storage_opened_event_data_t` | Emitted on success carrying the opened handle id |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code on failure | */
 func StorageOpen(
 	globals *types.LoreGlobalArgsFFI,
@@ -3970,7 +4140,7 @@ func StorageOpen(
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE` | `lore_storage_put_item_complete_event_data_t` | Emitted once per input item — success or failure; `stored_local`/`stored_remote` report where the content landed |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
+| `LORE_EVENT_STORAGE_PUT_STATS` | `lore_storage_put_stats_event_data_t` | Emitted once at `stats >= 1`, after every item has finished and before `LORE_EVENT_COMPLETE`, whether or not items failed; not emitted for a call with no items or one that fails before its items run |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StoragePut(
 	globals *types.LoreGlobalArgsFFI,
@@ -3992,7 +4162,6 @@ func StoragePut(
 | `LORE_EVENT_STORAGE_GET_HEADER` | `lore_storage_get_header_event_data_t` | Size of the item's reassembled content, emitted before any DATA events |
 | `LORE_EVENT_STORAGE_GET_DATA` | `lore_storage_get_data_event_data_t` | Payload bytes — valid only during the callback invocation |
 | `LORE_EVENT_STORAGE_GET_ITEM_COMPLETE` | `lore_storage_get_item_complete_event_data_t` | Terminal per-item event |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StorageGet(
 	globals *types.LoreGlobalArgsFFI,
@@ -4022,7 +4191,9 @@ large should set it.
 
 Set `fragments` to receive one `LORE_EVENT_STORAGE_GET_FRAGMENT` per leaf fragment in place of
 `LORE_EVENT_STORAGE_GET_DATA`, each carrying the leaf's `lore_fragment_t` and its payload as
-stored. No leaf is expanded or checked against its hash.
+stored. No leaf is expanded or checked against its hash. A hole of the content arrives as a
+`LORE_EVENT_STORAGE_GET_FRAGMENT` whose fragment has a `size_payload` of zero and no payload,
+covering `size_content` bytes that read as zeros.
 
 # Events
 
@@ -4032,7 +4203,6 @@ stored. No leaf is expanded or checked against its hash.
 | `LORE_EVENT_STORAGE_GET_DATA` | `lore_storage_get_data_event_data_t` | Payload bytes — valid only during the callback invocation. One event per item, or one per leaf fragment when `streaming` is set |
 | `LORE_EVENT_STORAGE_GET_FRAGMENT` | `lore_storage_get_fragment_event_data_t` | One leaf fragment and its payload, in content order, when `fragments` is set. The payload is valid only during the callback invocation |
 | `LORE_EVENT_STORAGE_GET_ITEM_COMPLETE` | `lore_storage_get_item_complete_event_data_t` | Terminal per-item event |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StorageGetResolved(
 	globals *types.LoreGlobalArgsFFI,
@@ -4084,7 +4254,7 @@ exists to avoid.
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE` | `lore_storage_put_item_complete_event_data_t` | Emitted once per input item; `address` is the content the key now resolves to, and `stored_local`/`stored_remote` report where it landed |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
+| `LORE_EVENT_STORAGE_PUT_STATS` | `lore_storage_put_stats_event_data_t` | Emitted once at `stats >= 1`, after every item has finished and before `LORE_EVENT_COMPLETE`, whether or not items failed; not emitted for a call with no items or one that fails before its items run |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StoragePutResolved(
 	globals *types.LoreGlobalArgsFFI,
@@ -4100,13 +4270,23 @@ func StoragePutResolved(
 /* Release a content-addressed storage handle.
 
 Subsequent calls against the same handle return `InvalidArguments`.
-Close does not block on the flush it spawns — `Complete` fires after
-the in-flight counter drains, not after the flush finishes. The handle's
-claim on its stores ends once that flush has finished and every revision
-tree loaded against the handle has been closed. With `LORE_STORE_RETAIN`
-set to `1` or `true`, a disk-backed handle's stores stay in memory without
-the claim for the window `store_keep_alive_seconds` gives, so a
-`lore_storage_open` of the same repository in that window reuses them. */
+Close waits for the calls in flight on the handle, then flushes its stores
+as `globals.sync_data` and `globals.fast_flush` ask, once the eviction and
+compaction passes in flight on the immutable store have given up and a
+verification in flight has ended. `LORE_EVENT_COMPLETE` fires once the
+flush has finished. A failed flush still releases the handle, and close
+returns the flush's error; a caller that must be able to retry a failed
+flush calls `lore_storage_flush` before close. With `skip_flush` set, close
+releases the handle once the calls in flight have ended, without a flush:
+what the handle, and the revision trees closed while it was open, wrote
+that no flush has written is lost once nothing holds the stores. The
+handle's claim on its stores ends as `lore_storage_open` describes. With
+`LORE_STORE_RETAIN` set to `1` or `true`, a disk-backed handle's stores stay
+in memory without the claim for the window `store_keep_alive_seconds`
+gives, so a `lore_storage_open` of the same repository in that window
+reuses them. Retained stores holding writes no flush has written, after a
+failed flush or with `skip_flush`, keep the lock on their directory until
+the window ends or a later flush in the process writes them. */
 func StorageClose(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreStorageCloseArgsFFI,
@@ -4136,14 +4316,15 @@ func StorageFlush(
 
 /* Fetch fragment metadata for one or more `(partition, address)` pairs without paying the
 payload bytes. Each item's terminal event carries the resolved `Fragment` (`flags`,
-`size_payload`, `size_content`); on miss `error_code == ADDRESS_NOT_FOUND`.
+`size_payload`, `size_content`); on miss `error_code == ADDRESS_NOT_FOUND`. An item the remote
+answers is written to the handle's local store as an entry without its payload, marked stored
+durable, so a put of the same content uploads nothing.
 
 # Events
 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_STORAGE_GET_METADATA_ITEM_COMPLETE` | `lore_storage_get_metadata_item_complete_event_data_t` | Per-item terminal event |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StorageGetMetadata(
 	globals *types.LoreGlobalArgsFFI,
@@ -4283,9 +4464,15 @@ func StorageCopy(
 
 /* Read one or more files into the content-addressed store.
 
-Each item emits `LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE` carrying the
-computed address. Empty files short-circuit to the zero-hash address
-without opening for read. */
+Empty files short-circuit to the zero-hash address without opening for read.
+
+# Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE` | `lore_storage_put_item_complete_event_data_t` | Emitted once per input item, carrying the computed address; `stored_local`/`stored_remote` report where the content landed |
+| `LORE_EVENT_STORAGE_PUT_STATS` | `lore_storage_put_stats_event_data_t` | Emitted once at `stats >= 1`, after every item has finished and before `LORE_EVENT_COMPLETE`, whether or not items failed; not emitted for a call with no items or one that fails before its items run |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StoragePutFile(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreStoragePutFileArgsFFI,
@@ -4300,11 +4487,55 @@ func StoragePutFile(
 /* Write content-addressed payloads to filesystem paths.
 
 Each item emits `LORE_EVENT_STORAGE_GET_ITEM_COMPLETE`. No HEADER or DATA events are produced —
-the payload is written straight to disk. Multi-fragment writes stage through `<path>.loretmp`
-and rename atomically, and a failure mid-write removes the temp file, so the target is either
-the finished range or untouched. An `offset` past the end of the content is rejected with
-`INVALID_ARGUMENTS` without opening the target, so a destination that was already there
-survives. */
+the payload is written straight to disk. A multi-fragment write goes through `<path>.loretmp`,
+the name of `path` with `.loretmp` appended, and renames it into place atomically, so the target
+is either the finished range or untouched. The temporary file is emptied before anything is
+written to it, so nothing a `<path>.loretmp` left by an earlier get held stays in it, except
+where the write resumes from it, below. A hole the content was stored with (`skip_holes` on
+`lore_storage_put_file`), a range holding no data, is left unwritten, so it is a hole of the
+written file where its file system supports holes. On Windows a multi-fragment write makes its
+file sparse before it sizes it, so a hole holds no storage there either. Every range of data is
+written, zeros included: written zeros are data. On macOS, APFS allocates a hole of under 16 MiB beside data
+as zeros when it writes that data out, so where the file system holds holes, once every range
+of data is written the call writes the data out and deallocates the whole blocks of each hole
+(`F_PUNCHHOLE`), and never a range of data. Where one cannot be deallocated, the call fails.
+
+A multi-fragment write of a range of at least 32 MiB that fails, or that a process stops, keeps
+`<path>.loretmp`, which takes disk space up to the size of the range, and beside it its *resume
+record*, the file `<path>.loretmp.rec`, which names the content hash and the range the temporary
+file holds. The rename into place comes after the resume record is removed, so a rename that
+fails keeps the temporary file alone. A later call writing the same content, `offset` and
+`length` to the same path resumes from them. It takes the temporary file's map of data ranges
+once, reads back each fragment whose whole range is data there, and checks it against its
+address, and fetches every other fragment: those that fail, and those of zeros. A hole is not
+written, and of it the call reads back only the parts of the file-system blocks it shares with
+the fragments beside it that hold data. A block is the unit a write allocates: on NTFS, 16
+clusters. Where a whole block of a hole holds data in the temporary file, as every hole holding
+a whole block does on a file system that reports no holes, where a part read back holds bytes
+other than zeros, where the temporary file cannot be mapped, or where a part of a hole cannot
+be read back, the call empties the file and writes the range again. On macOS, where the file
+system holds holes, as APFS does, a whole block of a hole holding data does not empty the file,
+since the call deallocates the whole blocks of every hole of the range before the rename. The
+read covers every fragment of the range, so on a slow disk a resume of a mostly written range
+can take longer than fetching it again over a fast link.
+Where the file system refuses advisory locks, as some network file systems do, a write of any
+length writes as a shorter one does.
+
+What each write does with the two files at its path:
+- a multi-fragment write of at least 32 MiB of other content or another range empties the
+temporary file before it writes its own, and any one removes both files once it completes;
+- a shorter multi-fragment write keeps nothing when it fails, and otherwise writes the temporary
+file and renames it into place, leaving the resume record;
+- a single-fragment write, and an item of the zero hash, write `path` directly and leave both.
+
+A `path` takes one get at a time. Items that name the same path, in one call or in concurrent
+calls of this function or `lore_storage_get_file_resolved`, are not supported. Even so,
+multi-fragment writes of at least 32 MiB to one path exclude each other: such a write waits for
+another one writing the same temporary file, while a shorter write neither waits nor is waited
+for. Delete both files to reclaim the space of a write that will not be retried.
+
+An `offset` past the end of the content is rejected with `INVALID_ARGUMENTS` without opening the
+target, so a destination that was already there survives. */
 func StorageGetFile(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreStorageGetFileArgsFFI,
@@ -4341,7 +4572,7 @@ published remotely and `stored_remote` is `0` while `error_code` stays `NONE`. C
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE` | `lore_storage_put_item_complete_event_data_t` | Emitted once per input item; `address` is the content the key now resolves to, and `stored_local`/`stored_remote` report where it landed |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
+| `LORE_EVENT_STORAGE_PUT_STATS` | `lore_storage_put_stats_event_data_t` | Emitted once at `stats >= 1`, after every item has finished and before `LORE_EVENT_COMPLETE`, whether or not items failed; not emitted for a call with no items or one that fails before its items run |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StoragePutFileResolved(
 	globals *types.LoreGlobalArgsFFI,
@@ -4370,18 +4601,24 @@ key-to-hash mapping. A key with no mapping, or one naming absent content, report
 no zero-hash truncation as in `lore_storage_get_file`, because a resolve that finds nothing is a
 miss rather than an address for empty content.
 
-`offset` and `length` select part of the content and multi-fragment writes stage through
-`<path>.loretmp` before an atomic rename, both as in `lore_storage_get_file`: the file holds
-exactly the requested range from its own first byte, and the target is either the finished range
-or untouched. A start past the end is rejected with `INVALID_ARGUMENTS` without opening the
-target, so a destination that was already there survives.
+`offset` and `length` select part of the content, multi-fragment writes go through
+`<path>.loretmp` and an atomic rename, and holes are left unwritten, all as in
+`lore_storage_get_file`: the file holds exactly the requested range from its own first byte, and
+the target is either the finished range or untouched. A write of a range of at least 32 MiB that
+fails or stops keeps `<path>.loretmp` and its resume record, and is resumed from them, as in
+`lore_storage_get_file`, by a call whose key resolves to the same content and that asks for the
+same range. The files are kept, emptied and removed, and writes of at least 32 MiB to one path
+exclude each other, as there. A start past the end is rejected with `INVALID_ARGUMENTS` without
+opening the target, so a destination that was already there survives.
+
+A `path` takes one get at a time. Items that name the same path, in one call or in concurrent
+calls of this function or `lore_storage_get_file`, are not supported.
 
 # Events
 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_STORAGE_GET_ITEM_COMPLETE` | `lore_storage_get_item_complete_event_data_t` | Terminal per-item event, carrying the resolved address |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StorageGetFileResolved(
 	globals *types.LoreGlobalArgsFFI,
@@ -4400,7 +4637,15 @@ Whole-call pre-dispatch fails when the handle has no remote, when `globals.offli
 or when `globals.local=1`. Per-item: `partition == 0` → `INVALID_ARGUMENTS`; zero hash and
 already-durable both succeed with `already_durable=1` and no remote call; missing local
 payload → `ADDRESS_NOT_FOUND`. Otherwise the bytes are uploaded and the local entry is
-updated with `PayloadStoredDurable` set. */
+updated with `PayloadStoredDurable` set.
+
+# Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_STORAGE_UPLOAD_ITEM_COMPLETE` | `lore_storage_upload_item_complete_event_data_t` | Emitted once per input item — success or failure; `already_durable` is `1` where no upload was needed |
+| `LORE_EVENT_STORAGE_PUT_STATS` | `lore_storage_put_stats_event_data_t` | Emitted once at `stats >= 1`, after every item has finished and before `LORE_EVENT_COMPLETE`, whether or not items failed; not emitted for a call with no items or one that fails before its items run |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` iff every item succeeded, else the error code | */
 func StorageUpload(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreStorageUploadArgsFFI,
@@ -4414,9 +4659,14 @@ func StorageUpload(
 
 /* Start the Lore background service, unless one is already running.
 
-Connects to the running service, and starts one when nothing is listening.
-Returns `0` once a service is reachable, whether it was already running or
-was started by this call.
+Connects to the running service, and starts one when nothing is listening,
+then asks it for its status. Returns `0` once a service is reachable, whether
+it was already running or was started by this call, and at once in a program
+whose service has claimed the service socket, while it may still be starting.
+Each log message the service buffered while no command was running arrives as
+a `LORE_EVENT_LOG` event of its level, emptying the buffer. Fails with error
+code 32 (service unavailable) while a move of the external directories holds
+the service socket, as no service runs then.
 
 # Events
 
@@ -4429,7 +4679,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func ServiceStart(
@@ -4449,6 +4698,8 @@ Does not start a service in order to stop one. Returns `0` when no service
 is running, since that is the state the call asks for. A mount the service
 cannot release because something holds it refuses the stop with `MountsBusy`,
 unless the global `force` argument is set, which detaches busy mounts lazily.
+Fails with error code 32 (service unavailable) while a move of the external
+directories holds the service socket.
 
 # Events
 
@@ -4461,7 +4712,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func ServiceStop(
@@ -4480,9 +4730,14 @@ func ServiceStop(
 Answers from inside the service when called there, and otherwise reaches the
 one that is listening. Nothing listening is an answer rather than a failure:
 the call returns `0` with `running` set to `0`, so a caller branches on the
-event rather than on a connection error. Also hands back the log messages the
-service buffered while no command was running, emptying the buffer as it
-reads it.
+event rather than on a connection error. While a move of the external
+directories holds the service socket, no service runs: the call also returns
+`0` with `running` set to `0`, and `external_root_state` is
+`LORE_EXTERNAL_ROOT_STATE_INTERRUPTED`. The `external_root`,
+`external_root_state` and `external_leftovers` fields describe the external
+root of the caller's global data directory whether or not a service runs. Also
+hands back the log messages the service buffered while no command was running,
+emptying the buffer as it reads it.
 
 # Events
 
@@ -4495,7 +4750,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -4534,7 +4788,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func ServiceSetExecutable(
@@ -4545,6 +4798,48 @@ func ServiceSetExecutable(
 		globals:  globals,
 		args:     args,
 		execFunc: native.ServiceSetExecutable,
+	}
+}
+
+/* Move every virtual instance's external directory to a new external root, `args->path`, and
+name it in the setting, for the caller's global data directory.
+
+Runs in the calling process, and is never relayed to the service. Stops the running service
+and holds its socket until the move ends, then starts the service again. A relative `path`
+resolves against the caller's working directory, and an empty one names the default location
+in the global data directory. With `adopt`, points the setting at `path`, a root that holds
+this global data directory's marker, and moves nothing; with `abandon`, gives up the
+unavailable current root for a new, empty one at `path`. Both together fail with error code
+3 (invalid arguments). With `globals->dry_run`, runs every check that needs nothing stopped,
+reports what it would do in `LORE_EVENT_LOG` events, and changes nothing. With
+`globals->force`, the stop detaches busy mounts lazily, and programs with files open through
+them get errors; without it, a busy mount fails the call with error code 51 (mounts busy). A
+service that runs inside another program or in the calling program, and another move that
+holds the service's socket, fail the call with error code 51. The call returns only once the
+move holds the lock of every shared store its final switch needs, and a store the calling
+program holds fails it with error code 51.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
+func ServiceSetExternalDirectory(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreServiceSetExternalDirectoryArgsFFI,
+) *LoreCall[types.LoreServiceSetExternalDirectoryArgsFFI] {
+	return &LoreCall[types.LoreServiceSetExternalDirectoryArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.ServiceSetExternalDirectory,
 	}
 }
 
@@ -4565,7 +4860,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func ServiceSetUseAutomatically(
@@ -4592,7 +4886,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -4630,7 +4923,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
 
@@ -4688,7 +4980,10 @@ func RepositoryMetadataClear(
 	}
 }
 
-/* List the tracked instances of the repository. */
+/* List the registered instances of the repository, each through a
+`LORE_EVENT_REPOSITORY_INSTANCE` event. A registration whose data is missing
+from the local store, malformed, or can't be read is left out, and a
+`LORE_EVENT_LOG` warning counts those left out of each kind. */
 func RepositoryInstanceList(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryInstanceListArgsFFI,
@@ -4703,8 +4998,13 @@ func RepositoryInstanceList(
 /* Remove stale instances of the repository: those whose path no longer
 exists, those whose path holds no checkout, and those whose path now holds
 a repository naming a different current instance. Each removed instance is
-reported through a `RepositoryInstance` event whose `stale` field gives the
-reason. */
+reported through a `LORE_EVENT_REPOSITORY_INSTANCE` event whose `stale` field
+gives the reason. Also removes each registration whose data is missing from
+the local store or malformed, reported with `stale` 4, and, where it finds any,
+then registers the current instance again where it has no registration. Under
+`globals.dry_run`
+the call removes and registers nothing and still reports each such
+registration. */
 func RepositoryInstancePrune(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryInstancePruneArgsFFI,
@@ -4768,8 +5068,9 @@ clone, whatever `args->allow_copy` is;
 - error code 3 (invalid arguments) for a destination that exists before the clone moves into
 place, names no directory, has no parent directory that can be resolved, has a name too
 long for the directory the clone writes beside it, is nested in another instance or a
-virtual clone's mount, or is where another live instance is registered, and where a path
-inside the copy is taken while the clone writes it;
+virtual clone's mount, or is where another live instance is registered (a registration the
+local store can't read, which a `LORE_EVENT_LOG` warning counts, names none), and where a
+path inside the copy is taken while the clone writes it;
 - error code 4 (invalid path) where the instance's Lore directory lies outside its tree;
 - error code 118 (oversized) for a copy the destination has no room for, and where a volume the
 clone writes fills while it runs;
@@ -4854,12 +5155,18 @@ func RevisionTreeLoad(
 Subsequent calls against the same handle return `InvalidArguments`. The
 call blocks until every in-flight op on the handle has paired its
 decrement. Closing a tree on a storage handle that is already closed
-flushes what the tree wrote since, and closing the last one releases
-what was keeping that handle's claim on its stores.
+flushes the stores, as `globals.sync_data` and `globals.fast_flush` ask,
+once the eviction and compaction passes in flight on the immutable store
+have given up and a verification in flight has ended, and completes once
+the flush has finished. A failed flush still releases the handle, and
+close returns the flush's error. With `skip_flush` set, close does not
+flush: what no flush has written is lost once nothing holds the stores.
+Closing the last tree releases what was keeping that handle's claim on its
+stores.
 
 | Terminal event                              | Payload                                       | Notes                                              |
 |---------------------------------------------|-----------------------------------------------|----------------------------------------------------|
-| `LORE_EVENT_REVISION_TREE_CLOSE_COMPLETE`   | `lore_revision_tree_close_complete_event_data_t` | Emitted on success carrying the caller id       | */
+| `LORE_EVENT_REVISION_TREE_CLOSE_COMPLETE`   | `lore_revision_tree_close_complete_event_data_t` | Carries the caller id and the outcome           | */
 func RevisionTreeClose(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRevisionTreeCloseArgsFFI,
@@ -4960,22 +5267,31 @@ func RevisionTreeNodePath(
 	}
 }
 
-/* Add a batch of nodes to a loaded revision tree. An entry parents onto an
-existing node or onto an earlier entry, so one call builds a subtree. Every
-entry is checked before any node is created, so one bad entry rejects the
-call and creates nothing; the reason names the offending entry's batch index,
-which a caller leaving `entry_id` at zero has no other way to identify. A failure
-after those checks pass reports `LORE_ERROR_CODE_INTERNAL` and may leave part of
-the batch created. An entry the tree gave up on under load, in its checks or
-after, reports `LORE_ERROR_CODE_SLOW_DOWN` instead, and so do the entries parented
-onto it. The load is heavy concurrent change on the handle, or a store asking the
-tree to slow down, and a caller can retry. The batch reports
-`LORE_ERROR_CODE_SLOW_DOWN` where every failed entry did.
+/* Add a batch of nodes to a loaded revision tree. An entry parents onto an existing
+node or onto an earlier entry, so one call builds a subtree. Every entry is
+checked before any node is created, so one bad entry rejects the call and creates
+nothing; the reason names the offending entry's batch index, which a caller
+leaving `entry_id` at zero has no other way to identify. The entry and the call
+report `LORE_ERROR_CODE_OVERSIZED` for a name longer than a node name may be, and
+`LORE_ERROR_CODE_INVALID_ARGUMENTS` for any other bad entry. A failure after those
+checks pass fails its entry with the code of the State's failure, and the call
+with `LORE_ERROR_CODE_INTERNAL`, and may leave part of the batch created. An entry
+the tree gave up on under load, in its checks or after, reports
+`LORE_ERROR_CODE_SLOW_DOWN` instead. An entry parented onto a failed entry reports that
+entry's code. The
+load is heavy concurrent change on the handle, or a store asking the tree to slow
+down, and a caller can retry. The batch reports `LORE_ERROR_CODE_SLOW_DOWN` where
+every failed entry did.
 
 A link entry's target revision is not resolved here, so a link naming a
 revision that cannot be read is accepted and fails only when something later
 reads through it. Entries under separate parents are created concurrently,
 but allocating a node slot is serialized per loaded tree.
+
+A revision tree does not support content stored with its holes skipped
+(`skip_holes` on `lore_storage_put_file` or `lore_storage_put_file_resolved`),
+and this call does not refuse an address naming such content: FUSE reads of
+the file fail, and status reports the file modified whenever a scan hashes it.
 
 | Terminal event                            | Payload                                          | Notes                                                    |
 |-------------------------------------------|--------------------------------------------------|----------------------------------------------------------|
@@ -4993,15 +5309,16 @@ func RevisionTreeAdd(
 }
 
 /* Remove a batch of subtrees from a loaded revision tree. Each entry names a
-subtree root and removes it whole, transitive children included. Every entry
-is checked before any node is touched, so one bad entry rejects the call and
-leaves every subtree in place; the reason names the offending entry's batch
-index, which a caller leaving `entry_id` at zero has no other way to
-identify. A failure after those checks pass reports `LORE_ERROR_CODE_INTERNAL`
-and may leave part of the batch removed. An entry the tree gave up on under
-load, heavy concurrent change on the handle or a store asking it to slow down,
-reports `LORE_ERROR_CODE_SLOW_DOWN` instead, which a caller can retry. The batch
-reports `LORE_ERROR_CODE_SLOW_DOWN` where every failed entry did.
+subtree root and removes it whole, transitive children included. Every entry is
+checked before any node is touched, so one bad entry rejects the call and leaves
+every subtree in place; the reason names the offending entry's batch index,
+which a caller leaving `entry_id` at zero has no other way to identify. A
+failure after those checks pass fails its entry with the code of the State's
+failure, and the call with `LORE_ERROR_CODE_INTERNAL`, and may leave part of the
+batch removed. An entry the tree gave up on under load, heavy concurrent change
+on the handle or a store asking it to slow down, reports
+`LORE_ERROR_CODE_SLOW_DOWN` instead, which a caller can retry. The batch reports
+`LORE_ERROR_CODE_SLOW_DOWN` where every failed entry did.
 
 A node the loaded revision holds is **staged** for deletion and stays in the
 tree: it keeps its name and its place among its siblings, still lists through
@@ -5021,14 +5338,16 @@ replaces it, as on `lore_revision_tree_modify`. Only the named node comes back
 be added back in turn. An added node that left the tree is not restorable:
 adding its name again creates a new node.
 
-Staging fans out one depth level at a time over at most one task per
-processor. Each added subtree is checked whole, then detached from its
-directory in one step; detaches from one directory run one after another. An
-added subtree holding a live node the loaded revision holds, moved there, fails
-its entry with nothing detached. Memory while the call runs is proportional to
+Each entry's subtree is checked before any of it is staged: an added directory
+in it holding a live node the loaded revision holds, moved there, fails the
+entry with `LORE_ERROR_CODE_INTERNAL`, and the entry changes nothing. Staging
+fans out one depth level at a time over at most one task per processor. Each
+added subtree is then detached from its directory in one step; detaches from
+one directory run one after another. Memory while the call runs is proportional to
 the entry count times the tasks the work spreads over, plus two adjacent depth
 levels of the tracked subtrees being removed, plus one record per added subtree
-root found. Entries report in entry order once the whole batch has been walked.
+root found, plus, while an entry's subtree is checked, its directories still to
+walk. Entries report in entry order once the whole batch has been walked.
 The root cannot be deleted, and an entry whose ancestor another entry deletes
 is rejected rather than removed twice.
 
@@ -5051,22 +5370,32 @@ func RevisionTreeDelete(
 	}
 }
 
-/* Rewrite a batch of file nodes' `mode`, `size` and `address` in a loaded
-revision tree. Every entry is checked before any node is rewritten, so one bad
-entry rejects the call and leaves every target untouched; the reason names the
+/* Rewrite a batch of file nodes' `mode`, `size` and `address` in a loaded revision
+tree. Every entry is checked before any node is rewritten, so one bad entry
+rejects the call and leaves every target untouched; the reason names the
 offending entry's batch index, which a caller leaving `entry_id` at zero has no
-other way to identify. A failure after those checks pass reports
-`LORE_ERROR_CODE_INTERNAL` and may leave part of the batch rewritten. An entry
-the tree gave up on under load, a store asking it to slow down, reports
-`LORE_ERROR_CODE_SLOW_DOWN` instead, which a caller can retry. The batch reports
-`LORE_ERROR_CODE_SLOW_DOWN` where every failed entry did.
+other way to identify. A failure after those checks pass fails its entry with
+the code of the State's failure, and the call with `LORE_ERROR_CODE_INTERNAL`,
+and may leave part of the batch rewritten. An entry the tree gave up on under
+load, a store asking it to slow down, reports `LORE_ERROR_CODE_SLOW_DOWN`
+instead, which a caller can retry. The batch reports `LORE_ERROR_CODE_SLOW_DOWN`
+where every failed entry did.
 
 Only a file is modifiable: a directory's size and address are derived at
 commit and a link's address is its target. A zero `address.context` preserves
 the node's existing file id rather than generating one, which is the opposite
 of `lore_revision_tree_add` — the node already has an identity, and replacing
-it would record the edit as a move. Entries touch no parent or sibling chain,
-so the whole batch applies concurrently.
+it would record the edit as a move. An entry's `mode` replaces bits 0 to 12 of
+the node's, and the node keeps bits 13 to 15, which Lore reserves. A file added
+or moved through this handle stays an addition or a move, which the commit
+records with the new content.
+Entries touch no parent or sibling chain, so the whole batch applies
+concurrently.
+
+A revision tree does not support content stored with its holes skipped
+(`skip_holes` on `lore_storage_put_file` or `lore_storage_put_file_resolved`),
+and this call does not refuse an address naming such content: FUSE reads of
+the file fail, and status reports the file modified whenever a scan hashes it.
 
 | Terminal event                              | Payload                                           | Notes                                                    |
 |---------------------------------------------|---------------------------------------------------|----------------------------------------------------------|
@@ -5085,14 +5414,17 @@ func RevisionTreeModify(
 
 /* Move a batch of nodes to new parents and/or new names in a loaded revision tree. An
 entry naming the node's current parent renames it where it is. Every entry is checked
-before any node is moved, so one bad entry rejects the call and leaves every node
-where it was; the reason names the offending entry's batch index, which a caller
-leaving `entry_id` at zero has no other way to identify. A failure after those checks
-pass reports `LORE_ERROR_CODE_INTERNAL` and may leave earlier entries applied. An entry
-the tree gave up on under load, in its checks or after, reports
-`LORE_ERROR_CODE_SLOW_DOWN` instead. The load is heavy concurrent change on the handle,
-or a store asking the tree to slow down, and a caller can retry. The batch reports
-`LORE_ERROR_CODE_SLOW_DOWN` where every failed entry did.
+before any node is moved, so one bad entry rejects the call and leaves every node where
+it was; the reason names the offending entry's batch index, which a caller leaving
+`entry_id` at zero has no other way to identify. The entry and the call report
+`LORE_ERROR_CODE_OVERSIZED` for a name longer than a node name may be, and
+`LORE_ERROR_CODE_INVALID_ARGUMENTS` for any other bad entry. A failure after those
+checks pass fails its entry with the code of the State's failure, and the call with
+`LORE_ERROR_CODE_INTERNAL`, and may leave earlier entries applied. An entry the tree
+gave up on under load, in its checks or after, reports `LORE_ERROR_CODE_SLOW_DOWN`
+instead. The load is heavy concurrent change on the handle, or a store asking the tree
+to slow down, and a caller can retry. The batch reports `LORE_ERROR_CODE_SLOW_DOWN`
+where every failed entry did.
 
 A move keeps the node: its node id, its `file_id` and its children come along, and
 the change is recorded as a move rather than as a deletion and an addition, so the
@@ -5289,9 +5621,21 @@ reported and retry **on the same handle**: no close, no reload, no re-applying
 edits. The one failure that still poisons the handle is a restore that itself
 fails, which reports `INTERNAL` saying so. When the branch had advanced,
 `new_tip_hash` on the terminal carries that tip, which is also how a caller tells
-that failure apart: neither a tip collision nor an empty commit has a
-`lore_error_code_t` of its own, so both report `INTERNAL` with the reason in the
-completion detail — the same codes the file-system commit returns.
+that failure apart: the call's error set holds neither `BRANCH_ADVANCED` nor
+`NOTHING_STAGED`, which the file-system commit reports, so a tip collision and an
+empty commit both report `INTERNAL` with the reason in the completion detail.
+
+**A merge revision.** `options.parent_other` names a second parent, the merged
+revision; zero commits a revision with one parent. The loaded revision is always the
+first parent: load the handle at the revision the branch continues, apply the result of
+merging as edits, and name the merged revision. The revision is numbered one above the
+higher of its parents' numbers, every change it records is marked as merged, and it
+commits even with no edits and no metadata set. A second parent that is the loaded
+revision, that the handle's store doesn't hold, or that is given to a handle loaded from
+the zero revision, is refused with `LORE_ERROR_CODE_INVALID_ARGUMENTS` before anything is
+written, naming its hash; another failure to read it reports `LORE_ERROR_CODE_INTERNAL`,
+as the call's other reads do. A second parent claims that the revision holds that revision's
+history: name one only where merging brought in the whole of the merged line.
 
 `options.remote_write = 1` uploads within the call. It is a request, not a
 guarantee: a store bound offline or local-only, or a call passing
@@ -5324,6 +5668,696 @@ func RevisionTreeCommit(
 		globals:  globals,
 		args:     args,
 		execFunc: native.RevisionTreeCommit,
+	}
+}
+
+/* Resolve `args->revision` to a revision at each location the call consults.
+
+The call consults the remote of `args->store`, if it has one, then the local store: the local
+store alone where `local` or `offline` is set in `globals` or was set when `args->store` was
+opened, and the remote alone where `remote` is. Its work at one location never reads or writes
+the other, it writes nothing to the local store, and a block the local store doesn't hold
+counts as absent there. It ignores `globals.force` and `globals.dry_run`, and
+`lore_storage_close` waits for it.
+
+The call sends a `LORE_EVENT_REVISION_GRAPH_REVISION` for each location that holds the revision.
+A revision number can name a different revision at each location, where the local latest holds
+revisions the remote lacks. Each location the call consults ends with its
+`LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`, which carries no error and no records where the
+location doesn't hold the revision. A failure at a location fails the call with that location's
+error, the remote's where both fail, once the call has consulted the other location too.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_REVISION_GRAPH_REVISION` | `lore_revision_graph_revision_event_data_t` | The revision, as one location resolves it |
+| `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE` | `lore_revision_graph_location_complete_event_data_t` | One location's outcome, after its record, if any |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a malformed `args->revision`, an unknown or closed
+`args->store`, and location flags that contradict each other or those `args->store` was
+opened with;
+- error code 111 (no remote) where `remote` is set in `globals` and `args->store` has no remote;
+- error code 88 (revision not found) where no location consulted holds the revision, and
+error code 87 (branch not found) in its place where none holds `args->revision.branch`;
+- error code 118 (oversized) where a location holds a revision metadata blob over 1 MiB;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error codes 17 (not authorized), 28 (disconnected), 29 (not connected), 30 (maintenance) and
+31 (slow down) where the remote refuses the call or can't be reached;
+- error code -1 (internal) for any other failure, such as a corrupt block.
+
+An event's strings, arrays and error detail are valid only during the callback invocation that
+delivers it. This call and `lore_revision_graph_revision_resolve_async` copy `args` before they
+return, so an `_async` caller can free `args` and its strings once the call returns. A caller
+that passes the same `globals.correlation_id` on every call over one storage handle reuses one
+storage session per connection, as with the `lore_storage_*` calls. `args->id`, which every
+`LORE_EVENT_REVISION_GRAPH_*` event echoes, is separate from it. */
+func RevisionGraphRevisionResolve(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphRevisionResolveArgsFFI,
+) *LoreCall[types.LoreRevisionGraphRevisionResolveArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphRevisionResolveArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphRevisionResolve,
+	}
+}
+
+/* Resolve `args->name` to the branch it names at each location the call consults.
+
+An archived branch's name no longer names it, so the call doesn't resolve an archived branch,
+except, in the local store, one an older version of Lore archived whose id derives from its
+name. The call consults the locations, works at each, and fails as
+`lore_revision_graph_revision_resolve` describes. It sends a `LORE_EVENT_REVISION_GRAPH_BRANCH`
+for each location where the name names a branch. The local store's record is followed by a
+`LORE_EVENT_REVISION_GRAPH_INSTANCE` for each repository instance registered in the local store
+whose current branch it is, stale ones included; the call retires no registration, and leaves
+out each instance whose registration the local store can't read, which a `LORE_EVENT_LOG`
+warning counts. Each location the call consults ends with its
+`LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`, whose `records` counts the instance records too.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_REVISION_GRAPH_BRANCH` | `lore_revision_graph_branch_event_data_t` | The branch, as one location holds it |
+| `LORE_EVENT_REVISION_GRAPH_INSTANCE` | `lore_revision_graph_instance_event_data_t` | An instance on the branch, after the local store's branch record |
+| `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE` | `lore_revision_graph_location_complete_event_data_t` | One location's outcome, after its records |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a name that is empty, longer than 1000 bytes, not UTF-8
+or reads as a branch id, an unknown or closed `args->store`, and location flags that
+contradict each other or those `args->store` was opened with;
+- error code 111 (no remote) where `remote` is set in `globals` and `args->store` has no remote;
+- error code 87 (branch not found) where the name names no branch at any location consulted;
+- error code 80 (address not found) where the remote lacks the metadata blob it names for the
+branch, whose address the error detail names;
+- error code 118 (oversized) where a location holds a metadata blob larger than 1 MiB;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error codes 17 (not authorized), 28 (disconnected), 29 (not connected), 30 (maintenance) and
+31 (slow down) where the remote refuses the call or can't be reached;
+- error code -1 (internal) for any other failure, such as a corrupt block.
+
+An event's strings, arrays and error detail are valid only during the callback invocation that
+delivers it. This call and `lore_revision_graph_branch_resolve_async` copy `args` before they
+return, so an `_async` caller can free `args` and its strings once the call returns. A caller
+that passes the same `globals.correlation_id` on every call over one storage handle reuses one
+storage session per connection, as with the `lore_storage_*` calls. `args->id`, which every
+`LORE_EVENT_REVISION_GRAPH_*` event echoes, is separate from it. */
+func RevisionGraphBranchResolve(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphBranchResolveArgsFFI,
+) *LoreCall[types.LoreRevisionGraphBranchResolveArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphBranchResolveArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphBranchResolve,
+	}
+}
+
+/* List the branches of `args->repository` at each location the call consults.
+
+The call consults the locations, works at each, and fails as
+`lore_revision_graph_revision_resolve` describes. It sends a `LORE_EVENT_REVISION_GRAPH_BRANCH`
+for each branch at each location, in no particular order. Each of the local store's branch
+records is followed by the instance records `lore_revision_graph_branch_resolve` sends for that
+branch. Each location the call consults ends with its
+`LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`, whose `records` counts the branch and instance
+records. With `args->include_archived` set, a branch whose create, name lookup or clone has
+stored its metadata and not yet claimed its name can list as archived, and one whose lookup or
+clone then finds its name held by another branch keeps listing as archived. In the local store,
+a live branch whose id an older version of Lore derived from its name, and that no name maps to,
+lists only with `args->include_archived` set, and as archived; a branch whose metadata key or
+metadata blob the local store lacks doesn't list there.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_REVISION_GRAPH_BRANCH` | `lore_revision_graph_branch_event_data_t` | A branch, as one location holds it |
+| `LORE_EVENT_REVISION_GRAPH_INSTANCE` | `lore_revision_graph_instance_event_data_t` | An instance on the branch of the local branch record it follows |
+| `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE` | `lore_revision_graph_location_complete_event_data_t` | One location's outcome, after its records |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a creator that is not UTF-8, an unknown or closed
+`args->store`, and location flags that contradict each other or those `args->store` was
+opened with;
+- error code 111 (no remote) where `remote` is set in `globals` and `args->store` has no remote;
+- error code 80 (address not found) where the remote lacks the metadata blob it names for a
+branch, whose address the error detail names;
+- error code 118 (oversized) where a location holds a metadata blob larger than 1 MiB;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error codes 17 (not authorized), 28 (disconnected), 29 (not connected), 30 (maintenance) and
+31 (slow down) where the remote refuses the call or can't be reached;
+- error code -1 (internal) for any other failure, such as a corrupt block.
+
+An event's strings, arrays and error detail are valid only during the callback invocation that
+delivers it. This call and `lore_revision_graph_branch_list_async` copy `args` before they
+return, so an `_async` caller can free `args` and its strings once the call returns. A caller
+that passes the same `globals.correlation_id` on every call over one storage handle reuses one
+storage session per connection, as with the `lore_storage_*` calls. `args->id`, which every
+`LORE_EVENT_REVISION_GRAPH_*` event echoes, is separate from it. */
+func RevisionGraphBranchList(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphBranchListArgsFFI,
+) *LoreCall[types.LoreRevisionGraphBranchListArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphBranchListArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphBranchList,
+	}
+}
+
+/* Read the metadata of `args->branch` at each location the call consults.
+
+The call consults the locations, works at each, and fails as
+`lore_revision_graph_revision_resolve` describes. It sends a
+`LORE_EVENT_REVISION_GRAPH_BRANCH_METADATA` for each entry of the branch's metadata at each
+location that holds the branch, built-in entries included, in the order the location stores
+them, or only for the entry `args->key` names where `args->key` isn't empty. A location without
+metadata for the branch doesn't hold it, and in the local store a metadata blob the store lacks
+counts as none. Lore Server answers a failed read of the branch's metadata key as a missing key,
+which reads as a remote that doesn't hold the branch. An archived branch reads like a live one.
+A `protect` entry is reported with the type it's stored with: Lore and Lore Server read a
+one-byte value of any type by its byte, and any other value as unprotected. The `archived` and
+`restored` entries alone don't say whether the branch is archived, since a restore keeps
+`archived` beside `restored` and an older version's archive wrote no `archived` entry;
+`lore_revision_graph_branch_list` with `include_archived` set says whether it is. An entry whose
+key isn't UTF-8, whose type this build doesn't define, or whose value doesn't decode as its type
+is left out, with one `LORE_EVENT_LOG` warning from each location that leaves any out. Each
+location the call consults ends with its
+`LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`, which carries no error and no records where the
+location doesn't hold the branch, or, for a non-empty `args->key`, holds it without that key.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_REVISION_GRAPH_BRANCH_METADATA` | `lore_revision_graph_branch_metadata_event_data_t` | One entry of the branch's metadata, as one location holds it |
+| `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE` | `lore_revision_graph_location_complete_event_data_t` | One location's outcome, after its records |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a zero `args->branch`, an `args->key` that is not UTF-8,
+an unknown or closed `args->store`, and location flags that contradict each other or those
+`args->store` was opened with;
+- error code 111 (no remote) where `remote` is set in `globals` and `args->store` has no remote;
+- error code 87 (branch not found) where no location consulted holds the branch;
+- error code 80 (address not found) where the remote lacks the metadata blob it names for the
+branch, whose address the error detail names;
+- error code 118 (oversized) where a location holds a metadata blob larger than 1 MiB;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error codes 17 (not authorized), 28 (disconnected), 29 (not connected), 30 (maintenance) and
+31 (slow down) where the remote refuses the call or can't be reached;
+- error code -1 (internal) for any other failure, such as a corrupt block.
+
+An event's strings, binary values, arrays and error detail are valid only during the callback
+invocation that delivers it. This call and `lore_revision_graph_branch_metadata_get_async` copy
+`args` before they return, so an `_async` caller can free `args` and its strings once the call
+returns. A caller that passes the same `globals.correlation_id` on every call over one storage
+handle reuses one storage session per connection, as with the `lore_storage_*` calls.
+`args->id`, which every `LORE_EVENT_REVISION_GRAPH_*` event echoes, is separate from it. */
+func RevisionGraphBranchMetadataGet(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphBranchMetadataGetArgsFFI,
+) *LoreCall[types.LoreRevisionGraphBranchMetadataGetArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphBranchMetadataGetArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphBranchMetadataGet,
+	}
+}
+
+/* Edit the metadata of `args->branch` at each location the call consults: set each of
+`args->entries`, replacing the value its key holds, and remove each key of `args->remove`.
+
+The call consults the locations `lore_revision_graph_revision_resolve` describes, the remote
+first, and checks its arguments before it reads either. Neither list may name a read-only key:
+`id`, `name`, `category`, `creator`, `created`, `stack`, `parent`, `branch-point`, `archived`,
+`restored`, `restoring`, `released` or `scope`. `protect` can be set, with a
+`LORE_METADATA_TYPE_BOOLEAN` value, but not removed. Each value's `tag` must be a
+`LORE_METADATA_TYPE_*` value; any other is undefined behavior, which no error code reports. The
+call ignores `globals.force` and `globals.dry_run`, and `lore_storage_close` waits for it.
+
+At each location, the call reads the metadata as `lore_revision_graph_branch_metadata_get`
+does and applies the edits to it. Where they change it, the call checks its address values,
+writes it, and swaps it in for the metadata it read. Where another writer swapped first, the
+call applies the edits to that writer's metadata and swaps again, at most eight swaps at one
+location, so the last writer wins, key by key. Where the edits leave the metadata as it was,
+the call checks and writes nothing there. The call edits no location that doesn't hold the
+branch, or whose metadata another writer removed.
+
+At the remote, the check covers every address value of the new metadata, and in the local
+store the addresses `args->entries` sets, whose payloads the local store must hold. An address
+with a zero hash needs no check. The call sends no address payload: the caller puts it at the
+remote first, with `lore_storage_put` and an item with `remote_write` set. The call writes the
+new metadata at the remote through the local store of `args->store`, which it queries and where
+it records each fragment it stores, adding a payload only for a fragment list or a fragment
+whose upload failed. Its other work at one location never reads or writes the other.
+
+Each location that holds the branch then sends a `LORE_EVENT_REVISION_GRAPH_BRANCH_METADATA`
+for each entry of the metadata it holds after the call, other writers' entries included, and
+leaves entries out as `lore_revision_graph_branch_metadata_get` does. Each location the call
+consults ends with its `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`, which carries no error and
+no records where the location doesn't hold the branch. A failure at the remote fails the call
+before it reaches the local store, so no complete event for the local store follows. A call that
+fails in the local store after the remote succeeded can be retried with `local` set. Since a
+failed read of the metadata key at the remote reads as a miss there, a caller that needs both
+locations edited checks that each location's complete event reports records.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_REVISION_GRAPH_BRANCH_METADATA` | `lore_revision_graph_branch_metadata_event_data_t` | One entry of the branch's metadata, as one location holds it after the call |
+| `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE` | `lore_revision_graph_location_complete_event_data_t` | One location's outcome, after its records |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a zero `args->branch`; an empty or read-only key, or a
+key the two lists name more than once between them; `protect` in `args->remove` or with a
+value that isn't Boolean; a key or a `LORE_METADATA_TYPE_STRING` value that is not UTF-8; an
+unknown or closed `args->store`; and location flags that contradict each other or those
+`args->store` was opened with;
+- error code 111 (no remote) where `remote` is set in `globals` and `args->store` has no remote;
+- error code 87 (branch not found) where no location consulted holds the branch;
+- error code 118 (oversized) where the edited metadata is larger than 1 MiB, or a location holds
+a metadata blob larger than that;
+- error code 80 (address not found) where an address value the call checks names a payload the
+location doesn't hold, or the remote lacks a metadata blob it names for the branch. The error
+detail names the address;
+- error code 41 (branch advanced) where another writer changed the metadata at a location before
+each of the call's eight swaps there. The error's message speaks of a branch's latest, while
+its trace names the metadata swap;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error code 17 (not authorized) where the remote refuses the call, among them a change to
+`protect` without repository administration, and error codes 28 (disconnected), 29 (not
+connected), 30 (maintenance) and 31 (slow down) where the remote can't be reached;
+- error code -1 (internal) for any other failure, such as a corrupt block, or new metadata whose
+upload failed and that the remote then can't read.
+
+An event's strings, binary values, arrays and error detail are valid only during the callback
+invocation that delivers it. This call and `lore_revision_graph_branch_metadata_set_async` copy
+`args` before they return, so an `_async` caller can free `args`, its arrays, strings and binary
+values once the call returns. A caller that passes the same `globals.correlation_id` on every
+call over one storage handle reuses one storage session per connection, as with the
+`lore_storage_*` calls. `args->id`, which every `LORE_EVENT_REVISION_GRAPH_*` event echoes, is
+separate from it. */
+func RevisionGraphBranchMetadataSet(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphBranchMetadataSetArgsFFI,
+) *LoreCall[types.LoreRevisionGraphBranchMetadataSetArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphBranchMetadataSetArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphBranchMetadataSet,
+	}
+}
+
+/* Create a branch named `args->name` in `args->category`, starting at the revision `args->from`
+names, at each location the call consults.
+
+With no location flag, the call creates the branch at the remote, if `args->store` has one, and
+in the local store; `local` or `offline` creates it in the local store alone, and `remote` at
+the remote alone. The call checks the name, the category and the creator before it reads either
+location. Before it creates anything, it reads at each location it creates on where the branch
+starts, and whether a live branch holds the name there, compared regardless of case; at the
+remote, it also reads whether a non-zero `args->scope` names a live scope. A hash in
+`args->from` makes the revision's own branch the parent, as any location consulted records it,
+and a branch makes that branch the parent, at its latest or at the revision number given. The
+branch point must be the same revision at every location the call creates on. The new branch's
+stack is that branch point, then the parent's stack, from the local store's metadata of the
+parent or, where the local store lacks it, from the remote's.
+
+The call creates the branch with a new id at the remote first, then in the local store under the
+same id, name, category, creator and stack. Each location records its own `created` time. The
+creator is the call's user id, else `globals.identity`, else the identity `args->store` was
+opened with, else the identity the remote connection authenticated as; the local store records
+the creator the remote returns. The remote creates the branch in the scope `args->scope` names,
+and where it is zero has the branch inherit its scope. The local store records the scope
+`args->scope` names, the default scope included, or else the scope the remote assigns the
+branch, which the remote returns for any scope but the default. A branch created at both
+locations starts with its local latest in sync with the remote, and one created in the local
+store alone starts divergent. A name an archived branch held gets a new branch with a new id;
+the archived branch keeps its own. The call ignores `globals.force` and `globals.dry_run`, and
+`lore_storage_close` waits for it.
+
+Each location the call creates the branch on sends a `LORE_EVENT_REVISION_GRAPH_BRANCH` with
+the branch's record, then its `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`. A refusal found
+before the call creates anything, such as a name a live branch holds, fails the call with no
+location complete event. A failed read at a location, a refused connection included, ends that
+location with its complete event, which carries the error, and fails the call. A failure at the
+remote fails the call before it reaches the local store, so no complete event for the local
+store follows. To commit on the new branch, load a tree at its latest with
+`lore_revision_tree_load`, set the `branch` metadata key to the record's `branch` as a
+`LORE_METADATA_TYPE_CONTEXT` value, and commit.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_REVISION_GRAPH_BRANCH` | `lore_revision_graph_branch_event_data_t` | The new branch, as one location records it |
+| `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE` | `lore_revision_graph_location_complete_event_data_t` | One location's outcome, after its record |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a name that is empty, longer than 1000 bytes, not UTF-8
+or reads as a branch id; a category or a creator longer than 1000 bytes; a malformed
+`args->from`; a parent in the personal category; a parent without a latest revision that isn't
+the repository's default branch, or, with the local store alone, whose store holds no
+repository metadata to tell; an unknown or closed `args->store`; location flags that
+contradict each other or those `args->store` was opened with; an `args->scope` the remote
+doesn't hold, or holds archived; and a non-zero `args->scope` where the call doesn't create
+the branch at the remote;
+- error code 111 (no remote) where `remote` is set in `globals` and `args->store` has no remote;
+- error code 87 (branch not found) where no location consulted holds the parent, records the
+own branch of the revision `args->from` names, or holds the parent's metadata;
+- error code 88 (revision not found) where a location the call creates on lacks the revision
+`args->from` names, its revision number, or the parent another location holds;
+- error code 42 (divergent) where `args->from` resolves to different revisions at the locations
+the call creates on;
+- error code 57 (branch already exists) where a live branch holds the name at a location the
+call creates on, as for the loser of two concurrent creates;
+- error code 80 (address not found) where the remote lacks a blob it names, such as the
+repository's metadata;
+- error code 118 (oversized) where a location holds a metadata blob larger than 1 MiB;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error codes 17 (not authorized), 28 (disconnected), 29 (not connected), 30 (maintenance) and
+31 (slow down) where the remote refuses the call or can't be reached;
+- error code -1 (internal) for any other failure, such as a corrupt block, a refusal of the
+create at the remote that the call can't attribute, whose message the detail carries, or a
+remote that predates scopes where `args->scope` names one.
+
+An event's strings, arrays and error detail are valid only during the callback invocation that
+delivers it. This call and `lore_revision_graph_branch_create_async` copy `args` before they
+return, so an `_async` caller can free `args` and its strings once the call returns. A caller
+that passes the same `globals.correlation_id` on every call over one storage handle reuses one
+storage session per connection, as with the `lore_storage_*` calls. `args->id`, which every
+`LORE_EVENT_REVISION_GRAPH_*` event echoes, is separate from it. */
+func RevisionGraphBranchCreate(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphBranchCreateArgsFFI,
+) *LoreCall[types.LoreRevisionGraphBranchCreateArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphBranchCreateArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphBranchCreate,
+	}
+}
+
+/* Archive `args->branch` at each location the call consults.
+
+With no location flag, the call archives the branch at the remote, if `args->store` has one,
+and in the local store; `local` or `offline` archives it in the local store alone, and `remote`
+at the remote alone. An archive releases the branch's name and keeps its metadata and latest, so
+`lore_revision_graph_revision_resolve` still resolves the branch by its id, and
+`lore_revision_graph_branch_list` lists it with `include_archived`. The call ignores
+`globals.force` and `globals.dry_run`, and `lore_storage_close` waits for it.
+
+Where the call will archive the branch in the local store, it first reads which repository
+instances registered in the local store have the branch as their current branch. A live one, an
+instance record with `stale` 0, refuses the call before either location changes: the call sends
+a `LORE_EVENT_REVISION_GRAPH_INSTANCE` for each live one and fails, with no location complete
+event. An instance whose registration the local store can't read refuses nothing; a
+`LORE_EVENT_LOG` warning counts such instances. At the remote, the call refuses a protected
+branch, the repository's default branch and a branch without a branch point before it archives
+anything, also with no location complete event, and then archives the branch at the remote. In
+the local store, it settles a restore that stopped part way, then archives the branch, refusing
+a protected branch, the default branch and a branch without a branch point there too. A
+location where the branch is archived already, once such a restore is settled, reports it
+archived and writes nothing more.
+
+Each location that holds the branch sends a `LORE_EVENT_REVISION_GRAPH_BRANCH` with the branch's
+record and `archived` set, then its `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`, which carries
+no error and no records where the location doesn't hold the branch. A failure at the remote
+fails the call before it reaches the local store, so no complete event for the local store
+follows. Where the archive succeeds at the remote and fails in the local store, a refusal there
+included, the local store's complete event carries the error, and a call with `local` set
+retries it.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_REVISION_GRAPH_BRANCH` | `lore_revision_graph_branch_event_data_t` | The archived branch, as one location holds it |
+| `LORE_EVENT_REVISION_GRAPH_INSTANCE` | `lore_revision_graph_instance_event_data_t` | A live instance on the branch, which refuses the call |
+| `LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE` | `lore_revision_graph_location_complete_event_data_t` | One location's outcome, after its record |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a zero `args->branch`, an unknown or closed
+`args->store`, and location flags that contradict each other or those `args->store` was
+opened with;
+- error code 111 (no remote) where `remote` is set in `globals` and `args->store` has no remote;
+- error code 48 (delete current) where a live repository instance over the local store has the
+branch as its current branch;
+- error code 47 (delete protected) for a protected branch;
+- error code 49 (delete default) for the repository's default branch and a branch without a
+branch point;
+- error code 87 (branch not found) where no location consulted holds the branch;
+- error code 80 (address not found) where the remote lacks a blob it names, such as the branch's
+metadata;
+- error code 118 (oversized) where a location holds a metadata blob larger than 1 MiB;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error codes 17 (not authorized), 28 (disconnected), 29 (not connected), 30 (maintenance) and
+31 (slow down) where the remote refuses the call or can't be reached;
+- error code -1 (internal) for any other failure, such as a corrupt block, or a refusal of the
+archive at the remote that the call can't attribute, whose message the detail carries.
+
+An event's strings, arrays and error detail are valid only during the callback invocation that
+delivers it. This call and `lore_revision_graph_branch_archive_async` copy `args` before they
+return, so an `_async` caller can free `args` once the call returns. A caller that passes the
+same `globals.correlation_id` on every call over one storage handle reuses one storage session
+per connection, as with the `lore_storage_*` calls. `args->id`, which every
+`LORE_EVENT_REVISION_GRAPH_*` event echoes, is separate from it. */
+func RevisionGraphBranchArchive(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphBranchArchiveArgsFFI,
+) *LoreCall[types.LoreRevisionGraphBranchArchiveArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphBranchArchiveArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphBranchArchive,
+	}
+}
+
+/* Sync the local latest of `args->branch` to the revision `args->target` names.
+
+With no location flag or with `remote`, the call looks the target up at the remote, if
+`args->store` has one; with `local` or `offline`, or on a storage handle without a remote, it
+looks it up in the local store. Whatever the flags, the call writes the local store alone: the
+branch's local latest with its latest status and latest history, and the last synchronized
+revision where it records the branch in sync with the remote. An all-zero `args->target` names
+the branch's latest. A hash target must be a revision whose own branch is `args->branch`, or the
+branch point the branch starts from, and a branch-form target must name `args->branch`.
+
+The local store holds the branch where it holds the branch's metadata; a local latest alone, as
+a tree commit leaves it, doesn't count. Where the call consults the remote and the local store
+lacks the branch's metadata, or the branch's name doesn't map to it there, the call first brings
+the branch in: it copies the remote's metadata into the local store under the same id, settling
+a restore that stopped part way, and claims the name. A branch the remote has archived gets its
+metadata and no name.
+
+The call moves the local latest to the target where the local latest is zero, or where the
+target descends from it along first parents, which an ancestry walk checks. The walk reads
+history from the remote and keeps what it fetches in the local store where the call looks the
+target up at the remote, and reads the local store alone otherwise. `args->options.force` moves
+the local latest to any target, and a non-zero `args->options.expected_local_latest` lets the
+call proceed only while the local latest is that revision. The local latest moves with a
+compare-and-swap from the value the call read, so a commit on the branch that lands first fails
+the call, and one that lands after reports a tip collision. Where the target is the remote
+latest, the call records the branch in sync with the remote, also where the local latest is the
+target already. Otherwise it records the new local latest as divergent, unless the remote shows
+that its history for the branch holds the target: a revision number on the branch, the branch
+point, or a hash whose revision number on the branch the remote's revision list answers with
+that hash, which takes one more request. A local sync with an all-zero target writes nothing,
+and sends a `LORE_EVENT_REVISION_GRAPH_INSTANCE` for each repository instance registered in the
+local store whose current branch is `args->branch`, leaving out each instance whose
+registration the local store can't read, which a `LORE_EVENT_LOG` warning counts. The call
+ignores `globals.force` and `globals.dry_run`, and `lore_storage_close` waits for it.
+
+`LORE_EVENT_REVISION_GRAPH_BRANCH_SYNCED` fires before `LORE_EVENT_COMPLETE` once the call has
+read the local latest, on success and on failure alike. On success its `local_latest` is the new
+local latest. After a later failure, both its latests hold the local latest the call last read,
+so a caller can retry with `args->options.expected_local_latest` set to it. A call that fails
+before that read, such as on invalid arguments, a refused connection, or a branch the local store
+doesn't hold that the remote can't supply, sends only `LORE_EVENT_COMPLETE`. The call sends no
+`LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_REVISION_GRAPH_INSTANCE` | `lore_revision_graph_instance_event_data_t` | A repository instance on the branch, from a local sync with no target |
+| `LORE_EVENT_REVISION_GRAPH_BRANCH_SYNCED` | `lore_revision_graph_branch_synced_event_data_t` | The local latest the call read and the one it left |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a zero `args->branch`, a malformed `args->target`, a
+target outside the branch, an unknown or closed `args->store`, and location flags that
+contradict each other or those `args->store` was opened with;
+- error code 111 (no remote) where `remote` is set in `globals` and `args->store` has no remote;
+- error code 41 (branch advanced) where the local latest isn't
+`args->options.expected_local_latest`, or changed during the call;
+- error code 42 (divergent) where, without `args->options.force`, the target doesn't descend
+from the local latest along first parents, including a target that reaches it only through
+the second parent of a merge;
+- error code 57 (branch already exists) where bringing the branch in finds another local branch
+holding its name, or another writer changing the branch's local metadata meanwhile;
+- error code 87 (branch not found) where the location the call looks the target up in doesn't
+hold the branch;
+- error code 88 (revision not found) where that location lacks the revision `args->target`
+names, and where the ancestry walk stops at a revision the local store lacks with no remote to
+read it from;
+- error code 80 (address not found) where the remote lacks a blob it names, such as the branch's
+metadata;
+- error code 118 (oversized) where a location holds a metadata blob larger than 1 MiB;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error codes 17 (not authorized), 28 (disconnected), 29 (not connected), 30 (maintenance) and
+31 (slow down) where the remote refuses the call or can't be reached;
+- error code -1 (internal) for any other failure, such as a corrupt block.
+
+An event's strings, arrays and error detail are valid only during the callback invocation that
+delivers it. This call and `lore_revision_graph_branch_sync_async` copy `args` before they
+return, so an `_async` caller can free `args` once the call returns. A caller that passes the
+same `globals.correlation_id` on every call over one storage handle reuses one storage session
+per connection, as with the `lore_storage_*` calls. `args->id`, which every
+`LORE_EVENT_REVISION_GRAPH_*` event echoes, is separate from it. */
+func RevisionGraphBranchSync(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphBranchSyncArgsFFI,
+) *LoreCall[types.LoreRevisionGraphBranchSyncArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphBranchSyncArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphBranchSync,
+	}
+}
+
+/* Publish the local history of `args->branch` to the remote of `args->store`.
+
+The call always writes to the remote: `local` and `offline`, on the call or on `args->store`,
+fail it, and `remote` means the same as no flag. It walks the branch's local history back to
+the revision the remote holds, uploads each revision's fragments the remote lacks, creates the
+branch on the remote on its first push, and offers each revision as the remote latest. The
+remote checks branch protection and verifies each revision. It publishes this repository's
+revisions alone: each revision of a linked repository that a revision links must be on the
+remote already, and is checked there before anything is created, uploaded or offered. The
+repository's layers are left out. The branch's tree blocks and leaf payloads must be in the
+local store of `args->store` or on the remote.
+
+The call reads the branch's local latest from the local store, and writes the local latest
+once, as it finishes: the last revision the remote accepted, convergent, after a fast-forward
+merge too, with a compare-and-swap from the local latest it read. A tree commit that moves the
+local latest while the push runs stays in place, and the call still succeeds. Where the remote
+latest is the local latest, and without `args->options.force` where the remote's history holds
+the local latest and either `args->options.fast_forward_merge` is set or an earlier push
+published it without recording it, the call succeeds without offering a revision.
+`args->options.force` overwrites a remote latest that has moved, which branch protection still
+governs, and `args->options.fast_forward_merge` lets the remote merge onto a remote latest that
+has moved where the merge has no conflicts. The call ignores `globals.force` and
+`globals.dry_run`, and `lore_storage_close` waits for it.
+
+`LORE_EVENT_REVISION_GRAPH_BRANCH_PUSHED` fires before `LORE_EVENT_COMPLETE` once the call has
+read the remote latest, on success and on failure alike. On success its `revision_hash` is the
+revision to build on next, which can differ from the one committed after a fast-forward merge,
+and its `remote_latest` is the remote latest; a caller continues from `remote_latest` where it
+differs from `revision_hash`. On failure, `remote_latest` names the remote latest the call last
+read and `local_latest` the local latest the call left. After error code 41, `remote_latest`
+names the revision to reload from, and a forced `lore_revision_graph_branch_sync` to it with
+`expected_local_latest` set to `local_latest` drops the refused revisions.
+A call that fails before that read, such as on invalid arguments or a branch without a local
+latest, sends only `LORE_EVENT_COMPLETE`. The call sends no
+`LORE_EVENT_REVISION_GRAPH_LOCATION_COMPLETE`.
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_BRANCH_PUSH_FRAGMENT_PROGRESS` | `lore_branch_push_fragment_progress_event_data_t` | The upload's progress, every `globals.event_interval_ms` while it uploads fragments and once as each upload ends; it carries no `args->id` |
+| `LORE_EVENT_BRANCH_PUSH_STATS` | `lore_branch_push_stats_event_data_t` | What the push cost, once as it finishes, at `globals.stats` 1 and above; it carries no `args->id` |
+| `LORE_EVENT_REVISION_GRAPH_BRANCH_PUSHED` | `lore_revision_graph_branch_pushed_event_data_t` | The revision published last, the remote latest and the local latest |
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | A log line |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | `status` is `0` on success or the error code, with its detail in `error` |
+
+Fails with:
+- error code 3 (invalid arguments) for a zero `args->branch`, an unknown or closed
+`args->store`, `local` or `offline` on the call or on `args->store`, and location flags that
+contradict each other or those `args->store` was opened with;
+- error code 111 (no remote) where `args->store` has no remote;
+- error code 87 (branch not found) where the local store holds no local latest of the branch;
+- error code 41 (branch advanced) where, without `args->options.force`, the remote latest isn't
+the revision the push builds on, and no fast-forward merge applies, because
+`args->options.fast_forward_merge` isn't set or the merge would conflict. A Lore Server older
+than this version doesn't mark its refusal of such a push, which then fails with -1;
+- error code 57 (branch already exists) where the branch's first push, or a push that restores
+the branch the remote archived, finds another remote branch holding its name;
+- error code 88 (revision not found) where a revision the push would offer links a revision of
+another repository that the remote lacks;
+- error code 80 (address not found) where the remote still lacks a fragment a revision names;
+- error code 118 (oversized) where a blob the push reads or sends is larger than the remote or
+the local store allows;
+- error code 16 (not authenticated) where the call has no login or tokens the remote accepts.
+The call starts no login: the caller logs in, with `lore_auth_login_interactive` or
+`lore_auth_login_with_token`, and calls again, and a storage handle's open connection picks
+up the new login within a minute. A caller that passes its own tokens in `globals` opens a
+new storage handle with fresh ones, since an open connection keeps the tokens it connected
+with;
+- error code 17 (not authorized) where the remote refuses the caller, including a forced push
+to a protected branch and a linked repository the caller can't read;
+- error codes 28 (disconnected), 29 (not connected), 30 (maintenance) and 31 (slow down) where
+the remote can't be reached or declines work;
+- error code -1 (internal) for any other failure, with the remote's message for a refusal of
+the remote.
+
+An event's strings, arrays and error detail are valid only during the callback invocation that
+delivers it. This call and `lore_revision_graph_branch_push_async` copy `args` before they
+return, so an `_async` caller can free `args` once the call returns. A caller that passes the
+same `globals.correlation_id` on every call over one storage handle reuses one storage session
+per connection, as with the `lore_storage_*` calls. `args->id`, which every
+`LORE_EVENT_REVISION_GRAPH_*` event echoes, is separate from it. */
+func RevisionGraphBranchPush(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreRevisionGraphBranchPushArgsFFI,
+) *LoreCall[types.LoreRevisionGraphBranchPushArgsFFI] {
+	return &LoreCall[types.LoreRevisionGraphBranchPushArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.RevisionGraphBranchPush,
 	}
 }
 
