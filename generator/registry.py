@@ -26,6 +26,9 @@ SEED_IGNORED_FUNCTIONS = [
     "lore_log_configure",
     "lore_set_compression_mode",
     "lore_set_compression_level",
+    "lore_cancel_token_create",
+    "lore_cancel",
+    "lore_cancel_token_destroy",
 ]
 
 
@@ -66,6 +69,7 @@ SEED_C_TO_GO_TYPE_MAP = {
     "int64_t": "int64",
     "int": "int",
     "lore_node_id_t": "uint32",
+    "lore_cancel_token_t": "LoreCancelToken",
     "void*": "unsafe.Pointer",
 }
 

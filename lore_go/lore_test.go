@@ -1134,3 +1134,45 @@ func TestEmptyArrayFFICloneReturnsNil(t *testing.T) {
 		t.Errorf("expected nil clone for empty binary, got %v", got)
 	}
 }
+
+func TestCancelToken(t *testing.T) {
+	globals, cleanup := setupTestRepository(t)
+	defer cleanup()
+
+	token, err := CancelTokenCreate()
+	if err != nil {
+		t.Fatalf("CancelTokenCreate failed: %v", err)
+	}
+	if token == 0 {
+		t.Fatal("CancelTokenCreate returned 0")
+	}
+	defer func() {
+		if err := CancelTokenDestroy(token); err != nil {
+			t.Errorf("CancelTokenDestroy failed: %v", err)
+		}
+	}()
+
+	if err := Cancel(token); err != nil {
+		t.Fatalf("Cancel failed: %v", err)
+	}
+
+	globals.CancelToken = token
+	args, cleanupArgs := types.NewLoreBranchListArgs(types.LoreBranchListArgs{})
+	defer cleanupArgs()
+
+	returnCode, err := BranchList(&globals, &args).Wait()
+	if types.LoreErrorCode(returnCode) != types.LoreErrorCode_CANCELLED {
+		t.Errorf("BranchList return code = %d, want %d (CANCELLED)", returnCode, types.LoreErrorCode_CANCELLED)
+	}
+
+	var loreErr *LoreError
+	if !errors.As(err, &loreErr) {
+		t.Fatalf("expected LoreError, got %T: %v", err, err)
+	}
+	if loreErr.ErrorDetail == nil {
+		t.Fatal("expected non-nil ErrorDetail")
+	}
+	if types.LoreErrorCode(loreErr.ErrorDetail.ErrorCode) != types.LoreErrorCode_CANCELLED {
+		t.Errorf("LoreError.ErrorDetail.ErrorCode = %d, want %d (CANCELLED)", loreErr.ErrorDetail.ErrorCode, types.LoreErrorCode_CANCELLED)
+	}
+}

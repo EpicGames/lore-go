@@ -466,6 +466,18 @@ func SetCompressionLevel(level int32) (int32, error) {
 	return native.SetCompressionLevel(level)
 }
 
+func CancelTokenCreate() (types.LoreCancelToken, error) {
+	return native.CancelTokenCreate()
+}
+
+func Cancel(token types.LoreCancelToken) error {
+	return native.Cancel(token)
+}
+
+func CancelTokenDestroy(token types.LoreCancelToken) error {
+	return native.CancelTokenDestroy(token)
+}
+
 // Version returns the Lore library version string.
 func Version() (string, error) {
 	return native.Version()
