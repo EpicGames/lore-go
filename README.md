@@ -28,6 +28,8 @@ go run github.com/EpicGames/lore-go/cmd/fetch-lore-lib
 - `-o <output_dir>` — destination directory (defaults to the current directory)
 - `-os <target_os>` and `-arch <target_arch>` — fetch the library for a different platform (e.g. `-os linux -arch amd64` for cross-compilation)
 - `-linux-arm64-build auto|generic|graviton` — which linux/arm64 library to fetch (defaults to `$LORE_LINUX_ARM64_BUILD`, then `auto`). `graviton` is tuned for Graviton3 and newer (Neoverse V1+) and crashes on older Arm CPUs; `generic` runs on any arm64 CPU. `auto` picks `graviton` when fetching for the current machine and its CPU supports SVE, BF16 and I8MM, and `generic` otherwise, including when fetching for another machine. If you build on one arm64 machine and deploy to another, pass the build that matches the deployment machine.
+- `-allow-http` — allow plain HTTP for the base URL and for redirects (defaults to on when `$LORE_ALLOW_HTTP` is `1`). Without it, `fetch-lore-lib` refuses any download URL or redirect target that is not HTTPS. Use it only for a local or test source.
+- `-allow-unverified` — install a download for which the SDK pins no SHA-256 (defaults to on when `$LORE_ALLOW_UNVERIFIED` is `1`). Without it, `fetch-lore-lib` refuses such a download.
 
 To automate this, add a directive to your `main.go` so `go generate ./...` installs the library:
 
@@ -39,6 +41,8 @@ Source priority for `fetch-lore-lib`:
 
 1. `LORE_LIB_PATH` — if set, the file at that path is copied. This env var is also honored by the SDK at runtime (point it at a `.so` / `.dylib` / `.dll` file and both fetch-time and runtime use it).
 2. Otherwise the library is downloaded from `LORE_RELEASE_BASE_URL`, falling back to the URL baked into the SDK at build time (see [Generate the Go bindings](#generate-the-go-bindings)). The URL is constructed as `<base>/<versionTag>/<artifactName>`.
+
+The downloaded library or archive must match the SHA-256 pinned for it in the SDK (see [Generate the Go bindings](#generate-the-go-bindings)); the hash is checked before anything is extracted or installed. On a mismatch the download is deleted, no `.lore-version` marker is written and `fetch-lore-lib` exits with an error. The marker records the source and the pin, so a library installed under another pin, or none, is downloaded again; the old library is deleted first, so a failed refresh leaves none. A directly downloaded, pinned library is hashed again on each run and downloaded again if it no longer matches; a library extracted from an archive is not.
 
 At runtime the SDK also searches next to the compiled executable, so a `go generate`-installed library is found automatically.
 
@@ -136,7 +140,13 @@ export LORE_RELEASE_BASE_URL="https://github.com/EpicGames/lore/releases/downloa
 export LORE_VERSION="0.8.2"
 ```
 
-3. Generate the bindings and build the SDK:
+3. Set `LORE_ARTIFACT_SHA256SUMS` to a file in `sha256sum` format that lists the SHA-256 of each release artifact `fetch-lore-lib` may download (one line per platform archive or library). Generation bakes these pins into `cmd/fetch-lore-lib/version.go`; without them `fetch-lore-lib` refuses every download unless run with `-allow-unverified`.
+
+```bash
+export LORE_ARTIFACT_SHA256SUMS="<path-to>/SHA256SUMS"
+```
+
+4. Generate the bindings and build the SDK:
 
 ```bash
 uv run python find_lorelib.py
@@ -144,7 +154,7 @@ uv run python generator/generate.py
 go build -C lore_go
 ```
 
-4. Any edits you now make under `lore_go/` are picked up by re-running `go build`. If you change anything under `generator/templates/` or pull a new Lore pre-built binary, re-run step 3 to regenerate the bindings.
+5. Any edits you now make under `lore_go/` are picked up by re-running `go build`. If you change anything under `generator/templates/` or pull a new Lore pre-built binary, re-run step 4 to regenerate the bindings.
 
 ### Run the examples
 

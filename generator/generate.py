@@ -12,6 +12,7 @@ import subprocess
 from jinja2 import Environment, FileSystemLoader
 
 import common.visitor
+from common.checksums import read_sha256sums
 from common.generate import generate_templates
 from registry import build_augmented
 from common.find_lorelib import (
@@ -39,6 +40,16 @@ LORE_RELEASE_BASE_URL = os.environ.get(
 # historical behavior: a raw, short-named direct download.
 LORE_ARTIFACT_FORMAT = os.environ.get("LORE_ARTIFACT_FORMAT", "direct")
 LORE_ARTIFACT_NAMING = os.environ.get("LORE_ARTIFACT_NAMING", "short")
+# File in sha256sum format with the SHA-256 of each release artifact the
+# fetcher may download. Without it the fetcher refuses to install a download
+# unless the caller passes -allow-unverified.
+LORE_ARTIFACT_SHA256SUMS = os.environ.get("LORE_ARTIFACT_SHA256SUMS")
+# Read before generating anything, so a bad file stops generation early.
+LORE_ARTIFACT_SHA256 = (
+    sorted(read_sha256sums(LORE_ARTIFACT_SHA256SUMS).items())
+    if LORE_ARTIFACT_SHA256SUMS
+    else []
+)
 
 SCRIPT_DIR = os.path.dirname(__file__)
 HEADER_FILE = os.path.join(SCRIPT_DIR, "../lore/include/lore.h")
@@ -124,6 +135,7 @@ content = template.render(
     lore_release_base_url=LORE_RELEASE_BASE_URL,
     lore_artifact_format=LORE_ARTIFACT_FORMAT,
     lore_artifact_naming=LORE_ARTIFACT_NAMING,
+    lore_artifact_sha256=LORE_ARTIFACT_SHA256,
 )
 os.makedirs(FETCH_NATIVE_DIR, exist_ok=True)
 version_file = os.path.join(FETCH_NATIVE_DIR, "version.go")

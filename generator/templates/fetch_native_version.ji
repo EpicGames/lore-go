@@ -19,3 +19,11 @@ const (
 	loreArtifactFormat = "{{ lore_artifact_format }}"
 	loreArtifactNaming = "{{ lore_artifact_naming }}"
 )
+
+// loreArtifactSHA256 maps each release artifact name to the SHA-256 the
+// fetcher requires of its download, baked from $LORE_ARTIFACT_SHA256SUMS.
+var loreArtifactSHA256 = map[string]string{
+{% for name, digest in lore_artifact_sha256 %}
+	"{{ name }}": "{{ digest }}",
+{% endfor %}
+}
