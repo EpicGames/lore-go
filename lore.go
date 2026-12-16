@@ -403,6 +403,13 @@ func (c *LoreCall[TArgs]) AsyncIter() (<-chan types.LoreEvent, <-chan error) {
 /* Resolve user IDs to display names using the remote authentication service.
 Requires an authenticated connection.
 
+This call does not take a cancel yet.
+
+The user directory may be asked in several requests. The call fails only
+when every request fails; otherwise a user ID whose request failed gets no
+event. The `LORE_EVENT_AUTH_USER_INFO` events delivered before a failure
+are valid.
+
 When no user IDs are provided, returns the current user's identity using
 locally cached tokens (equivalent to `lore_auth_local_user_info`).
 
@@ -437,6 +444,8 @@ func AuthUserInfo(
 /* Authenticate using an existing bearer token, or, when `client_id` is set, as the
 registered client it names with `client_secret`.
 
+This call does not take a cancel.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -466,6 +475,8 @@ func AuthLoginWithToken(
 }
 
 /* List all stored authentication identities.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -499,6 +510,8 @@ func AuthList(
 
 /* Remove stored authentication and authorization tokens.
 
+This call does not take a cancel.
+
 Each login removed with its refresh token is then revoked if the auth service offers
 revocation. A failed revocation fails the call after the tokens are removed, so a non-zero
 return value or `LORE_EVENT_COMPLETE` status does not mean the tokens are still stored.
@@ -529,6 +542,8 @@ func AuthLogout(
 
 /* Clear all stored authentication data.
 
+This call does not take a cancel.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -554,6 +569,8 @@ func AuthClear(
 }
 
 /* Resolve user identities to display names from locally stored JWT tokens.
+
+This call does not take a cancel yet.
 
 Decodes cached JWT tokens to extract display names. For user IDs without a
 local token, returns the raw user ID. For remote resolution with proper
@@ -630,6 +647,8 @@ func AuthLocalUserInfo(
 
 /* Authenticate interactively via a browser-based login flow.
 
+This call does not take a cancel yet.
+
 With `reuse_session` set, a stored login whose session is still valid, as
 `session_valid` in `lore_auth_user_token_event_data_t` reports it, is
 returned without starting a new login.
@@ -672,6 +691,8 @@ the remote doesn't hold, or an archived one, fails before the branch is created.
 `id` names an archived branch restores it in the scope `scope` names, and without one the branch
 keeps its scope.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -711,6 +732,8 @@ func BranchCreate(
 
 /* Retrieve metadata about a specific branch.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -744,6 +767,8 @@ func BranchInfo(
 
 /* Show the changes and conflicts between two branches.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -768,6 +793,7 @@ These events are emitted by all interface functions:
 | `LORE_EVENT_BRANCH_DIFF_CHANGE_END` | `lore_branch_diff_change_end_event_data_t` | Emitted after all changed files have been reported |
 | `LORE_EVENT_BRANCH_DIFF_CONFLICT_BEGIN` | `lore_branch_diff_conflict_begin_event_data_t` | Emitted before the list of conflicting files begins |
 | `LORE_EVENT_BRANCH_DIFF_CONFLICT` | `lore_branch_diff_conflict_event_data_t` | Emitted for each file that has a conflict between the two branches |
+| `LORE_EVENT_FILE_DIFF` | `lore_file_diff_event_data_t` | Emitted after a file's `LORE_EVENT_BRANCH_DIFF_CHANGE` or `LORE_EVENT_BRANCH_DIFF_CONFLICT` with its patch, when `file_diff` is set and the file has a patch |
 | `LORE_EVENT_BRANCH_DIFF_CONFLICT_END` | `lore_branch_diff_conflict_end_event_data_t` | Emitted after all conflict files have been reported |
 | `LORE_EVENT_BRANCH_DIFF_END` | `lore_branch_diff_end_event_data_t` | Emitted after all diff results have been streamed | */
 func BranchDiff(
@@ -782,6 +808,8 @@ func BranchDiff(
 }
 
 /* Enable write protection on a branch to prevent direct commits.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -815,6 +843,8 @@ func BranchProtect(
 
 /* Remove write protection from a branch.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -847,9 +877,15 @@ func BranchUnprotect(
 
 /* Archive a branch in the repository.
 
+This call does not take a cancel yet.
+
 The current branch is refused with `LORE_ERROR_CODE_DELETE_CURRENT`. A layer or link that
 fails to archive the branch is logged as a warning naming its repository, and the call does
 not fail for it.
+
+With `dry_run` set in `lore_global_args_t`, the call makes the same checks and archives
+nothing, locally, on the remote, or in a layer or link. It asks the remote whether it holds the
+branch, and fails where the remote can't answer, as the archive would, without the event.
 
 # Events
 
@@ -869,7 +905,7 @@ These events are emitted by all interface functions:
 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
-| `LORE_EVENT_BRANCH_ARCHIVE` | `lore_branch_archive_event_data_t` | Emitted when the branch has been successfully archived | */
+| `LORE_EVENT_BRANCH_ARCHIVE` | `lore_branch_archive_event_data_t` | Emitted once the local archive succeeds, even where the remote then fails, or on a dry run once the local checks pass and the remote has answered; `local` and `remote` tell where the archive reaches the branch | */
 func BranchArchive(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreBranchArchiveArgsFFI,
@@ -884,6 +920,8 @@ func BranchArchive(
 /* List the local branches of the repository, or the remote's branches when `remote` is set in
 `lore_global_args_t`. A remote listing ignores `archived` in `lore_branch_list_args_t`, and a
 remote that can't be reached or listed fails the call.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -919,6 +957,8 @@ func BranchList(
 
 /* Abort an in-progress branch merge and restore the pre-merge state.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -953,6 +993,8 @@ func BranchMergeAbort(
 
 /* List every conflict the open merge still holds, files and link rows alike.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -986,6 +1028,8 @@ func BranchMergeConflictsList(
 
 /* Mark conflicting files in a merge as unresolved.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1018,6 +1062,8 @@ func BranchMergeUnresolve(
 }
 
 /* Merge the current branch into a target branch.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1066,6 +1112,8 @@ func BranchMergeInto(
 
 /* Mark conflicting files in a merge as resolved.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1099,6 +1147,8 @@ func BranchMergeResolve(
 }
 
 /* Resolve a merge conflict by accepting the "mine" version of each conflicting file.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1134,6 +1184,8 @@ func BranchMergeResolveMine(
 
 /* Resolve a merge conflict by accepting the "theirs" version of each conflicting file.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1168,6 +1220,8 @@ func BranchMergeResolveTheirs(
 
 /* Restart an in-progress merge, re-materializing conflicted files.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1201,6 +1255,8 @@ func BranchMergeRestart(
 }
 
 /* Start a merge from another branch into the current branch.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1246,6 +1302,8 @@ func BranchMergeStart(
 
 /* Switch to a different branch and update the working directory.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1285,6 +1343,8 @@ func BranchSwitch(
 
 /* Reset the current branch to a specific revision.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1317,6 +1377,8 @@ func BranchReset(
 
 /* List the revisions the LATEST of a branch has held, most recent first.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1348,6 +1410,8 @@ func BranchLatestList(
 }
 
 /* Push local branch commits to the remote repository.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1389,7 +1453,9 @@ func BranchPush(
 	}
 }
 
-/* Retrieve branch metadata. */
+/* Retrieve branch metadata.
+
+This call does not take a cancel yet. */
 func BranchMetadataGet(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreBranchMetadataGetArgsFFI,
@@ -1401,7 +1467,9 @@ func BranchMetadataGet(
 	}
 }
 
-/* Set branch metadata key-value pairs. */
+/* Set branch metadata key-value pairs.
+
+This call does not take a cancel yet. */
 func BranchMetadataSet(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreBranchMetadataSetArgsFFI,
@@ -1413,7 +1481,9 @@ func BranchMetadataSet(
 	}
 }
 
-/* Clear branch metadata keys. */
+/* Clear branch metadata keys.
+
+This call does not take a cancel yet. */
 func BranchMetadataClear(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreBranchMetadataClearArgsFFI,
@@ -1426,6 +1496,8 @@ func BranchMetadataClear(
 }
 
 /* Retrieve metadata for one or more files in the repository.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1459,6 +1531,8 @@ func FileInfo(
 
 /* Show which files differ between two revisions.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1490,6 +1564,8 @@ func FileDiff(
 }
 
 /* Compute the hash of a local file for comparison with repository content.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1523,6 +1599,8 @@ func FileHash(
 
 /* Retrieve the revision history for a specific file.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1555,6 +1633,8 @@ func FileHistory(
 
 /* Attribute each line of a file to the revision that last changed it.
 
+This call does not take a cancel yet.
+
 One `LORE_EVENT_FILE_AUDIT` event carries each range of consecutive lines
 sharing an attribution. Each range arrives as soon as the step of the walk
 that resolves it ends. The walk resolves the most recently changed lines
@@ -1563,7 +1643,8 @@ complete and never needs joining with another. A caller with what it needs
 may stop reading; the events already delivered stand.
 
 A range names its revision and repository, not the revision's metadata. Read
-the metadata with `lore_revision_info`, once per distinct revision.
+the metadata with `lore_revision_info`, once per distinct revision and
+repository, passing the range's `repository` as its `repository`.
 
 An error that ends the walk, such as a lost connection to the remote, ends
 the audit: every line is still delivered, those the walk did not reach with
@@ -1602,6 +1683,8 @@ func FileAudit(
 
 /* Clear all metadata from a file.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1633,6 +1716,8 @@ func FileMetadataClear(
 }
 
 /* Get a specific metadata key/value pair from a file.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1666,6 +1751,8 @@ func FileMetadataGet(
 
 /* List all metadata key/value pairs associated with a file.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1698,6 +1785,8 @@ func FileMetadataList(
 
 /* Set a metadata key/value pair on a file.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1722,7 +1811,99 @@ func FileMetadataSet(
 	}
 }
 
+/* Give each file `paths` names the decision `decision`, a `lore_unmergeable_decision_t`, and stage
+it. A path naming a directory stands for every file below it in the staged revision, except the
+files below a link's mount. A file whose decision already is `decision` is left as it is; any
+other is staged with the decision as an edit of it is staged: as added or moved where it is
+staged so, as moved where it is marked dirty as moved, and as modified otherwise. Nothing on
+disk changes. The next commit records the decision with what the working tree holds then, edits
+not staged yet and a deletion included. Files the view leaves out are reached only where the
+global `force` argument is set: otherwise a directory passes them by. A file the view leaves
+out, with no file in the working tree at its path, keeps its committed content where only
+decisions are staged for it. A path outside the repository, one the staged revision doesn't
+hold, a deleted one, a file the staged revision doesn't track, one naming a link, its mount or
+a path inside it, and, without `force`, one the view leaves out fail the call with
+`LORE_ERROR_CODE_INVALID_ARGUMENTS` before any `LORE_EVENT_FILE_UNMERGEABLE`, and nothing is
+staged. Each file's event holds the unmergeability the call leaves it with and what decided it,
+as `lore_file_unmergeable_show` reports them: for `LORE_UNMERGEABLE_DECISION_AUTO`, the
+repository's extension list, read as `lore_file_unmergeable_show` reads it.
+
+This call does not take a cancel yet.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
+
+## File Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_FILE_UNMERGEABLE` | `lore_file_unmergeable_event_data_t` | Emitted for each file, with the unmergeability the call leaves it with and a `lore_unmergeable_source_t` naming what decided it | */
+func FileUnmergeableSet(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreFileUnmergeableSetArgsFFI,
+) *LoreCall[types.LoreFileUnmergeableSetArgsFFI] {
+	return &LoreCall[types.LoreFileUnmergeableSetArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.FileUnmergeableSet,
+	}
+}
+
+/* Report whether each file `paths` names is unmergeable, and what decided it, in the staged
+revision: the file's own decision, or the repository's extension list for a file that carries
+none. The list is read from the remote, or from the local store for a local or offline call and
+where the remote can't be reached; where it can't be read, a file that needs it reports
+`LORE_UNMERGEABLE_SOURCE_LIST_UNAVAILABLE`. A path naming a directory stands for every file
+below it, the view or not, except the files below a link's mount. A path a forced
+`lore_file_unmergeable_set` refuses fails the call with `LORE_ERROR_CODE_INVALID_ARGUMENTS`
+before any `LORE_EVENT_FILE_UNMERGEABLE`. Changes nothing.
+
+This call does not take a cancel yet.
+
+# Events
+
+Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
+
+## Standard Events
+
+These events are emitted by all interface functions:
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
+| `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
+| `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination |
+
+## File Events
+
+| Tag | Data Type | Description |
+|-----|-----------|-------------|
+| `LORE_EVENT_FILE_UNMERGEABLE` | `lore_file_unmergeable_event_data_t` | Emitted for each file, with its unmergeability and a `lore_unmergeable_source_t` naming what decided it | */
+func FileUnmergeableShow(
+	globals *types.LoreGlobalArgsFFI,
+	args *types.LoreFileUnmergeableShowArgsFFI,
+) *LoreCall[types.LoreFileUnmergeableShowArgsFFI] {
+	return &LoreCall[types.LoreFileUnmergeableShowArgsFFI]{
+		globals:  globals,
+		args:     args,
+		execFunc: native.FileUnmergeableShow,
+	}
+}
+
 /* Reset files to the state recorded in the current or target revision.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1762,6 +1943,8 @@ func FileReset(
 
 /* Reset files to their state at the last merged revision.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1798,6 +1981,8 @@ func FileResetToLastMerged(
 }
 
 /* Stage files for the next commit.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -1836,6 +2021,8 @@ func FileStage(
 
 /* Stage files for a merge commit, recording resolved merge content.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1871,6 +2058,8 @@ func FileStageMerge(
 
 /* Stage a file move (rename) operation for commit.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -1905,6 +2094,8 @@ func FileStageMove(
 }
 
 /* Mark files as dirty in the staged state without staging their content.
+
+This call does not take a cancel yet.
 
 Action is determined by checking filesystem existence and current revision state
 (modify, add, delete, or revert-add). Respects ignore and view filters. With `check_dirty`, a
@@ -1946,6 +2137,8 @@ func FileDirty(
 }
 
 /* Mark a file as dirty-moved from one path to another in the staged state.
+
+This call does not take a cancel yet.
 
 Updates the source node's parent/name and flags it with `DirtyMove`, propagating
 `Dirty` to both the old and new parent directories. For directories, the move
@@ -1995,6 +2188,8 @@ func FileDirtyMove(
 
 /* Mark a file as dirty-copied from one path to another in the staged state.
 
+This call does not take a cancel yet.
+
 Creates a new destination node flagged `DirtyCopy`; the source node is unchanged.
 No filesystem access is performed.
 
@@ -2023,6 +2218,8 @@ func FileDirtyCopy(
 }
 
 /* Remove files from the staging area without discarding local changes.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2060,6 +2257,8 @@ func FileUnstage(
 
 /* Write binary content to a file in the repository.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2091,6 +2290,8 @@ func FileWrite(
 }
 
 /* Permanently remove a file and all its history from the repository.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2124,6 +2325,8 @@ func FileObliterate(
 
 /* Retrieve the binary content of a file at a specific revision.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2155,6 +2358,8 @@ func FileDump(
 }
 
 /* Adds dependency relationships between files.
+
+This call does not take a cancel yet.
 
 Fails with error code 9 (not supported) when a path is inside a link, and changes nothing.
 
@@ -2188,6 +2393,8 @@ func FileDependencyAdd(
 
 /* Removes dependency relationships between files.
 
+This call does not take a cancel yet.
+
 Fails with error code 9 (not supported) when a path is inside a link, and changes nothing.
 
 # Events
@@ -2219,6 +2426,8 @@ func FileDependencyRemove(
 }
 
 /* Queries dependency information for files.
+
+This call does not take a cancel yet.
 
 Fails with error code 9 (not supported) when a path is inside a link.
 
@@ -2254,6 +2463,8 @@ func FileDependencyList(
 
 /* Acquire exclusive locks on one or more files in the repository.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2272,8 +2483,11 @@ These events are emitted by all interface functions:
 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
-| `LORE_EVENT_LOCK_FILE_ACQUIRE` | `lore_lock_file_acquire_event_data_t` | Emitted for each file for which a lock was successfully acquired |
-| `LORE_EVENT_LOCK_FILE_ACQUIRE_IGNORE` | `lore_lock_file_acquire_ignore_event_data_t` | Emitted for each file for which a lock was ignored (already owned) | */
+| `LORE_EVENT_LOCK_FILE_ACQUIRE_BEGIN` | `lore_lock_file_acquire_begin_event_data_t` | Starts a group of `count` acquire entries. `ignored` is `1` for locks already owned |
+| `LORE_EVENT_LOCK_FILE_ACQUIRE` | `lore_lock_file_acquire_event_data_t` | Reports a newly locked or already-owned path, or a planned acquisition in a dry run |
+
+If some batches succeed and others fail, Lore can emit `LORE_EVENT_LOCK_FILE_RELEASE_BEGIN`
+and `LORE_EVENT_LOCK_FILE_RELEASE` while attempting to release locks. */
 func LockFileAcquire(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreLockFileAcquireArgsFFI,
@@ -2286,6 +2500,8 @@ func LockFileAcquire(
 }
 
 /* Get the lock status of files in the repository.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2319,6 +2535,8 @@ func LockFileStatus(
 }
 
 /* Query which files are currently locked, optionally filtered by user or path.
+
+This call does not take a cancel yet.
 
 A `path` without a `branch` in `lore_lock_file_query_args_t` queries the current branch. A
 query giving both `owner` and `path` fails with `LORE_ERROR_CODE_INVALID_ARGUMENTS` before the
@@ -2357,6 +2575,8 @@ func LockFileQuery(
 
 /* Release file locks previously acquired by this client.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2375,8 +2595,8 @@ These events are emitted by all interface functions:
 
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
-| `LORE_EVENT_LOCK_FILE_RELEASE` | `lore_lock_file_release_event_data_t` | Emitted for each file lock successfully released |
-| `LORE_EVENT_LOCK_FILE_RELEASE_NOT_FOUND` | `lore_lock_file_release_not_found_event_data_t` | Emitted for each file whose lock was not found | */
+| `LORE_EVENT_LOCK_FILE_RELEASE_BEGIN` | `lore_lock_file_release_begin_event_data_t` | Starts a group of `count` release entries. If at least one unlock request succeeds and none returns a released path, `count` is `0` and `not_found` is `1` |
+| `LORE_EVENT_LOCK_FILE_RELEASE` | `lore_lock_file_release_event_data_t` | Reports a released path, or a planned release in a dry run | */
 func LockFileRelease(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreLockFileReleaseArgsFFI,
@@ -2392,6 +2612,8 @@ func LockFileRelease(
 archived scope's ID restores the scope under the name. The name `default`, a name a branch
 can't take, an ID that isn't valid and the default scope's ID fail with
 `LORE_ERROR_CODE_INVALID_ARGUMENTS` before the remote is asked.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2426,6 +2648,8 @@ func ScopeCreate(
 /* Retrieve a scope of the repository by its ID, which names an archived scope too, or by the name
 of a live scope.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2458,6 +2682,8 @@ func ScopeInfo(
 
 /* Rename a live scope of the repository. The default scope's ID fails with
 `LORE_ERROR_CODE_INVALID_ARGUMENTS` before the remote is asked.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2493,6 +2719,8 @@ func ScopeRename(
 branches in it stay. The default scope's ID fails with `LORE_ERROR_CODE_INVALID_ARGUMENTS`
 before the remote is asked.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2524,6 +2752,8 @@ func ScopeArchive(
 }
 
 /* Add a link to another repository.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2560,6 +2790,8 @@ func LinkAdd(
 
 /* Remove a link to another repository.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2591,6 +2823,8 @@ func LinkRemove(
 }
 
 /* Report detailed information about a single repository link.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2624,6 +2858,8 @@ func LinkInfo(
 
 /* List all repository links configured in the current repository.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2655,6 +2891,8 @@ func LinkList(
 }
 
 /* List the links whose linked repositories hold staged changes, including nested links.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2688,6 +2926,8 @@ func LinkListStaged(
 
 /* Update properties of an existing repository link.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2720,6 +2960,8 @@ func LinkUpdate(
 
 /* Clone a remote repository to a local path.
 
+This call does not take a cancel yet.
+
 A clone needs the remote, so the `offline` global argument does not keep it from connecting: it
 prepares the clone for working offline instead. With `offline` or `cache`, a clone that writes
 its files caches every file metadata block of the cloned revision, which staging and committing
@@ -2747,7 +2989,7 @@ These events are emitted by all interface functions:
 | `LORE_EVENT_REPOSITORY_CLONE_BEGIN` | `lore_repository_clone_begin_event_data_t` | Emitted when clone begins, includes remote URL and target path |
 | `LORE_EVENT_REPOSITORY_CLONE_PROGRESS` | `lore_repository_clone_progress_event_data_t` | Emitted periodically during clone with progress data |
 | `LORE_EVENT_REPOSITORY_CLONE_END` | `lore_repository_clone_end_event_data_t` | Emitted only when the clone succeeds; `LORE_EVENT_COMPLETE` reports the outcome of every clone |
-| `LORE_EVENT_REPOSITORY_INSTANCE` | `lore_repository_instance_event_data_t` | Over a shared store, one for each instance registration the clone prunes, as `lore_repository_instance_prune` reports it |
+| `LORE_EVENT_REPOSITORY_INSTANCE` | `lore_repository_instance_event_data_t` | Over a shared store, one for each instance registration the clone removes because its data is missing from the local store or malformed, with `stale` 4. A clone reports no `stale` 1 to 3: it leaves a stale instance registered |
 | `LORE_EVENT_REVISION_SYNC_TARGET` | `lore_revision_sync_target_event_data_t` | Emitted after resolving the target revision to sync during clone |
 | `LORE_EVENT_REVISION_SYNC_FILE` | `lore_revision_sync_file_event_data_t` | Emitted for each file written during initial sync |
 | `LORE_EVENT_REVISION_SYNC_PROGRESS` | `lore_revision_sync_progress_event_data_t` | Emitted periodically during initial file sync |
@@ -2766,6 +3008,8 @@ func RepositoryClone(
 }
 
 /* Retrieve metadata about the current repository.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2798,6 +3042,8 @@ func RepositoryInfo(
 }
 
 /* Dump the internal state of the repository for diagnostic purposes.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2834,6 +3080,8 @@ func RepositoryDump(
 
 /* Create a new Lore repository on the remote server.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2866,6 +3114,11 @@ func RepositoryCreate(
 
 /* Delete a Lore repository on the remote server.
 
+This call does not take a cancel yet.
+
+With `offline` set in `lore_global_args_t`, `status` is error code 111 (no remote), and the call
+does not contact the remote.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2893,9 +3146,14 @@ func RepositoryDelete(
 /* Rename a Lore repository on the remote server to `name` in `lore_repository_rename_args_t`.
 The repository keeps its ID.
 
+This call does not take a cancel yet.
+
 `repository_url` is a URL, or a repository name or ID on the remote of the repository at
 `repository_path` in `lore_global_args_t`. An ID is sent as is. When `repository_url` is
 empty, the call renames the repository of the instance at `repository_path`.
+
+With `offline` set in `lore_global_args_t`, `status` is error code 111 (no remote) for a valid
+`name`, and the call does not contact the remote.
 
 On failure, `status` is error code 9 (not supported) when the remote cannot rename
 repositories, and error code 54 (rename incomplete) when the remote can have stopped the
@@ -2919,7 +3177,6 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_LOG` | `lore_log_event_data_t` | Diagnostic messages throughout execution |
-| `LORE_EVENT_ERROR` | `lore_error_event_data_t` | Emitted for a non-fatal error during the operation |
 | `LORE_EVENT_COMPLETE` | `lore_complete_event_data_t` | Always emitted at the end; `status` is `0` on success or the error code on failure |
 | `LORE_EVENT_END` | `lore_end_event_data_t` | Always emitted after `COMPLETE` to signal callback termination | */
 func RepositoryRename(
@@ -2934,6 +3191,8 @@ func RepositoryRename(
 }
 
 /* Flush pending repository state to persistent storage.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -2961,6 +3220,8 @@ func RepositoryFlush(
 
 /* Run garbage collection to reclaim unreferenced storage in the repository.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -2986,6 +3247,8 @@ func RepositoryGc(
 }
 
 /* Release all cached store references for the given repository path.
+
+This call does not take a cancel.
 
 Frees cached in-memory store data. Disk-backed stores are not forced closed:
 each is released once nothing uses it, and a later open reuses one that is still
@@ -3017,6 +3280,8 @@ func RepositoryRelease(
 }
 
 /* Add a new layer to the repository configuration.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3050,6 +3315,8 @@ func LayerAdd(
 
 /* Remove a layer from the repository configuration.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3075,6 +3342,8 @@ func LayerRemove(
 }
 
 /* List all layers configured in the repository.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3108,6 +3377,8 @@ func LayerList(
 
 /* List all repositories available on the remote server.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3139,6 +3410,8 @@ func RepositoryList(
 }
 
 /* Show the working directory status, including staged, dirty, and conflicted files.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3174,6 +3447,8 @@ func RepositoryStatus(
 
 /* Query the repository's immutable fragment store.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3205,6 +3480,8 @@ func RepositoryStoreImmutableQuery(
 }
 
 /* Verify the integrity of the repository's stored fragments.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3240,6 +3517,8 @@ func RepositoryVerifyState(
 }
 
 /* Commit staged files to create a new revision.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3278,6 +3557,8 @@ func RevisionCommit(
 
 /* Amend the most recent revision with updated metadata.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3310,6 +3591,26 @@ func RevisionAmend(
 }
 
 /* Retrieve metadata and delta information about a specific revision.
+
+A cancel stops the call, as `lore_cancel` describes, and the call completes with
+`LORE_ERROR_CODE_CANCELLED`. The call stops while it waits for another call or process to let go
+of the instance or of one of its stores, and while it waits for the connection to the remote to
+be established, at the open of the instance or before a lookup of a revision or a branch on the
+remote. It stops while a lookup on the remote waits to be sent again: after the remote asked it
+to slow down, and while the connection to the remote reconnects, waiting for another reconnect
+or between its connect attempts. It also stops before the next revision it walks back through,
+the next round of the comparison of a branch's local and remote latest, or the next change it
+reports. A connect the call waited for runs to its end without it, and a later call takes the
+connection it established. A reconnect the call stops leaves the connection as it was, and a
+later request on it that fails reconnects; one it waits for in another call goes on. The reads
+of the stores, which wait for the connection where they need the remote, the requests to the
+remote up to that point, a connect attempt of a reconnect in flight, which ends within 10
+seconds, the request sent again on the connection it makes, and the other requests already under
+way on the client the reconnect updates, which that update waits for, finish first, which bounds
+the time from the cancel to `LORE_EVENT_COMPLETE`, and so does an upgrade the call makes of a
+local store an earlier release created, which runs to its end. Events sent before the cancel are
+still delivered. Apart from that connection, the call changes nothing a later call can observe,
+and neither does a cancel.
 
 # Events
 
@@ -3345,6 +3646,8 @@ func RevisionInfo(
 
 /* Show files that differ between two revisions.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3364,6 +3667,7 @@ These events are emitted by all interface functions:
 | Tag | Data Type | Description |
 |-----|-----------|-------------|
 | `LORE_EVENT_REVISION_DIFF_FILE` | `lore_revision_diff_file_event_data_t` | Emitted for each file that differs between the two revisions |
+| `LORE_EVENT_FILE_DIFF` | `lore_file_diff_event_data_t` | Emitted after a file's `LORE_EVENT_REVISION_DIFF_FILE` with its patch, when `file_diff` is set and the file has a patch |
 | `LORE_EVENT_REVISION_RESOLVE` | `lore_revision_resolve_event_data_t` | Emitted when resolving a revision number | */
 func RevisionDiff(
 	globals *types.LoreGlobalArgsFFI,
@@ -3377,6 +3681,8 @@ func RevisionDiff(
 }
 
 /* Find a revision by metadata or revision number.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3410,6 +3716,8 @@ func RevisionFind(
 
 /* Retrieve the revision history of the current branch.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3442,6 +3750,8 @@ func RevisionHistory(
 }
 
 /* Restore the working directory to a previously committed revision.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3490,6 +3800,8 @@ func RevisionRestore(
 
 /* Clear all metadata from the current revision.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3521,6 +3833,8 @@ func RevisionMetadataClear(
 }
 
 /* Get a specific metadata key/value pair from the current revision.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3554,6 +3868,8 @@ func RevisionMetadataGet(
 
 /* List all metadata key/value pairs associated with the current revision.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3586,6 +3902,8 @@ func RevisionMetadataList(
 
 /* Set a metadata key/value pair on the current revision.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3611,6 +3929,8 @@ func RevisionMetadataSet(
 }
 
 /* Synchronize the working directory to a target revision, optionally merging divergent branches.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3660,6 +3980,8 @@ func RevisionSync(
 /* Take one step of a bisect between two revisions, synchronizing the working directory to the
 revision halfway between them.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3702,6 +4024,8 @@ func RevisionBisect(
 }
 
 /* Cherry-pick a revision onto the current branch, applying its changes to the working tree.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3746,6 +4070,8 @@ func RevisionCherryPick(
 
 /* Revert a revision, applying its inverse changes to the working tree.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3789,6 +4115,8 @@ func RevisionRevert(
 
 /* Abort an in-progress revert operation and restore the previous state.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3823,6 +4151,8 @@ func RevisionRevertAbort(
 
 /* Mark conflicting files in a revert operation as unresolved.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3855,6 +4185,8 @@ func RevisionRevertUnresolve(
 }
 
 /* Restart a revert operation, re-materializing files with conflicts.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3890,6 +4222,8 @@ func RevisionRevertRestart(
 
 /* Resolve a revert conflict by marking conflicting files as resolved.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3922,6 +4256,8 @@ func RevisionRevertResolve(
 }
 
 /* Resolve a revert conflict by accepting the "mine" version of each conflicting file.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -3956,6 +4292,8 @@ func RevisionRevertResolveMine(
 
 /* Resolve a revert conflict by accepting the "theirs" version of each conflicting file.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -3989,6 +4327,8 @@ func RevisionRevertResolveTheirs(
 
 /* Create a new shared store at the specified path.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -4020,6 +4360,8 @@ func SharedStoreCreate(
 }
 
 /* Retrieve the path of the configured default shared store.
+
+This call does not take a cancel yet.
 
 # Events
 
@@ -4053,6 +4395,8 @@ func SharedStoreInfo(
 
 /* List every registered shared store.
 
+This call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -4085,6 +4429,8 @@ func SharedStoreList(
 
 /* Set whether to automatically use the shared store.
 
+This call does not take a cancel.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -4111,6 +4457,8 @@ func SharedStoreSetUseAutomatically(
 
 /* Open a content-addressed storage handle.
 
+This call does not take a cancel yet.
+
 A disk-backed handle claims its stores for this process until it is released, so
 another process using the same stores waits until then. The claim ends once
 `lore_storage_close`, and `lore_revision_tree_close` of every revision tree
@@ -4135,6 +4483,14 @@ func StorageOpen(
 
 /* Store one or more content-addressed buffers.
 
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight bound the time from the
+cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only the items
+it started. `LORE_EVENT_STORAGE_PUT_STATS` counts each item it did not start as failed.
+
 # Events
 
 | Tag | Data Type | Description |
@@ -4154,6 +4510,14 @@ func StoragePut(
 }
 
 /* Read one or more content-addressed buffers.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_GET_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight bound the time from the
+cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only the items
+it started.
 
 # Events
 
@@ -4175,6 +4539,14 @@ func StorageGet(
 }
 
 /* Resolve one or more mutable keys and read the content they name, in one round trip.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_GET_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight bound the time from the
+cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only the items
+it started.
 
 `lore_storage_mutable_load` followed by `lore_storage_get`, performed by the server. The keys
 are read under the `LORE_KEY_TYPE_RESOLVE` key type, which is what `lore_storage_put_resolved`
@@ -4216,6 +4588,14 @@ func StorageGetResolved(
 }
 
 /* Store one or more buffers and publish a mutable key naming each, in one round trip.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight bound the time from the
+cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only the items
+it started. `LORE_EVENT_STORAGE_PUT_STATS` counts each item it did not start as failed.
 
 `lore_storage_put` followed by `lore_storage_mutable_store`, with the mapping riding on
 whichever request carries the content's top-level fragment rather than costing one of its own.
@@ -4269,6 +4649,8 @@ func StoragePutResolved(
 
 /* Release a content-addressed storage handle.
 
+This call does not take a cancel.
+
 Subsequent calls against the same handle return `InvalidArguments`.
 Close waits for the calls in flight on the handle, then flushes its stores
 as `globals.sync_data` and `globals.fast_flush` ask, once the eviction and
@@ -4300,6 +4682,8 @@ func StorageClose(
 
 /* Flush pending writes through the handle's stores.
 
+This call does not take a cancel yet.
+
 On disk-backed stores this writes as `globals.sync_data` and `globals.fast_flush` ask.
 On in-memory stores the underlying flush is a no-op and the call still
 completes with `status: 0`. */
@@ -4320,6 +4704,14 @@ payload bytes. Each item's terminal event carries the resolved `Fragment` (`flag
 answers is written to the handle's local store as an entry without its payload, marked stored
 durable, so a put of the same content uploads nothing.
 
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_GET_METADATA_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`.
+A call that had started every item reports its own status. The items in flight bound the time
+from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only
+the items it started.
+
 # Events
 
 | Tag | Data Type | Description |
@@ -4339,6 +4731,15 @@ func StorageGetMetadata(
 
 /* Delete one or more `(partition, address)` entries from the store.
 
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_OBLITERATE_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A
+call that had started every item reports its own status. The items in flight bound the time from
+the cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only the
+items it started. While any item waits for the remote, the call takes no cancel, so the items
+that start meanwhile also run to their end.
+
 Idempotent on absent items; emits one `OBLITERATE_ITEM_COMPLETE` event
 per item carrying `local_success` / `remote_success` / `error_code`. */
 func StorageObliterate(
@@ -4353,6 +4754,14 @@ func StorageObliterate(
 }
 
 /* Read one or more mutable key values.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_MUTABLE_LOAD_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`.
+A call that had started every item reports its own status. The items in flight bound the time
+from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only
+the items it started.
 
 Each item acts on the local mutable store by default, or the remote mutable store when
 `globals.remote` is set (or the handle was opened remote-bound), over the shared storage
@@ -4376,6 +4785,14 @@ func StorageMutableLoad(
 }
 
 /* Write one or more mutable key-value pairs. Storing the null value removes the key.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_MUTABLE_STORE_ITEM_COMPLETE`, and completes with
+`LORE_ERROR_CODE_CANCELLED`. A call that had started every item reports its own status. The
+items in flight bound the time from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after
+the same call made with only the items it started.
 
 Each item acts on the local mutable store by default, or the remote mutable store when
 `globals.remote` is set (or the handle was opened remote-bound), over the shared storage
@@ -4401,6 +4818,14 @@ func StorageMutableStore(
 /* Conditionally swap one or more mutable key values. Each item updates the key to `value` when
 its current value matches `expected`, and reports the value the key held before the swap.
 
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_MUTABLE_COMPARE_AND_SWAP_ITEM_COMPLETE`, and completes with
+`LORE_ERROR_CODE_CANCELLED`. A call that had started every item reports its own status. The
+items in flight bound the time from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after
+the same call made with only the items it started.
+
 Each item acts on the local mutable store by default, or the remote mutable store when
 `globals.remote` is set (or the handle was opened remote-bound), over the shared storage
 session.
@@ -4423,6 +4848,14 @@ func StorageMutableCompareAndSwap(
 }
 
 /* List the mutable key-value pairs of a given type for one or more partitions.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_MUTABLE_LIST_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`.
+A call that had started every item reports its own status. The items in flight bound the time
+from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only
+the items it started.
 
 Acts on the local mutable store only; a remote-targeted call (`globals.remote`, or a
 remote-bound handle) is rejected with `INVALID_ARGUMENTS`. A zero/default partition lists
@@ -4448,6 +4881,15 @@ func StorageMutableList(
 
 /* Copy content from one partition to another within the same store.
 
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_COPY_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight bound the time from the
+cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only the items
+it started. It also stops before it has the remote authorize the next source partition, and then
+starts no item.
+
 Same-partition source/target rejects with `INVALID_ARGUMENTS`. The
 item's content hash is preserved; only the source address is carried
 in the per-item event. */
@@ -4463,6 +4905,15 @@ func StorageCopy(
 }
 
 /* Read one or more files into the content-addressed store.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight, each of which reads its
+whole file, bound the time from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after the
+same call made with only the items it started. `LORE_EVENT_STORAGE_PUT_STATS` counts each item
+it did not start as failed.
 
 Empty files short-circuit to the zero-hash address without opening for read.
 
@@ -4485,6 +4936,15 @@ func StoragePutFile(
 }
 
 /* Write content-addressed payloads to filesystem paths.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_GET_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight, each of which writes
+its whole file, bound the time from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after
+the same call made with only the items it started. The file of an item it did not start is left
+as it was.
 
 Each item emits `LORE_EVENT_STORAGE_GET_ITEM_COMPLETE`. No HEADER or DATA events are produced —
 the payload is written straight to disk. A multi-fragment write goes through `<path>.loretmp`,
@@ -4549,6 +5009,15 @@ func StorageGetFile(
 
 /* Store one or more files and publish a mutable key naming each, in one round trip.
 
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_PUT_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight, each of which reads its
+whole file, bound the time from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after the
+same call made with only the items it started. `LORE_EVENT_STORAGE_PUT_STATS` counts each item
+it did not start as failed.
+
 `lore_storage_put_resolved` reading its content from a path instead of a buffer, and identical
 to it in everything but the source: the key is published under `LORE_KEY_TYPE_RESOLVE`, the
 mapping is written only once the content is stored, publishing is last-writer-wins, and
@@ -4587,6 +5056,15 @@ func StoragePutFileResolved(
 
 /* Resolve one or more mutable keys and write the content they name to filesystem paths, in one
 round trip.
+
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_GET_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A call
+that had started every item reports its own status. The items in flight, each of which writes
+its whole file, bound the time from the cancel to `LORE_EVENT_COMPLETE`. The stores are as after
+the same call made with only the items it started. The file of an item it did not start is left
+as it was.
 
 `lore_storage_get_resolved` writing to a path instead of to the callback. Nothing is held whole
 on either side of the boundary: the resolve and the read of the root fragment share one request,
@@ -4633,6 +5111,14 @@ func StorageGetFileResolved(
 
 /* Push locally-stored, not-yet-durable content to the remote store.
 
+A cancel stops the call before the next item it would start. The call then starts no more items,
+waits for the items it started, which run to their end and report their own results, reports
+each item it did not start with `LORE_ERROR_CODE_CANCELLED` on its
+`LORE_EVENT_STORAGE_UPLOAD_ITEM_COMPLETE`, and completes with `LORE_ERROR_CODE_CANCELLED`. A
+call that had started every item reports its own status. The items in flight bound the time from
+the cancel to `LORE_EVENT_COMPLETE`. The stores are as after the same call made with only the
+items it started. `LORE_EVENT_STORAGE_PUT_STATS` counts each item it did not start as failed.
+
 Whole-call pre-dispatch fails when the handle has no remote, when `globals.offline=1`,
 or when `globals.local=1`. Per-item: `partition == 0` → `INVALID_ARGUMENTS`; zero hash and
 already-durable both succeed with `already_durable=1` and no remote call; missing local
@@ -4658,6 +5144,8 @@ func StorageUpload(
 }
 
 /* Start the Lore background service, unless one is already running.
+
+This call does not take a cancel yet.
 
 Connects to the running service, and starts one when nothing is listening,
 then asks it for its status. Returns `0` once a service is reachable, whether
@@ -4694,6 +5182,8 @@ func ServiceStart(
 
 /* Stop the running Lore background service.
 
+This call does not take a cancel.
+
 Does not start a service in order to stop one. Returns `0` when no service
 is running, since that is the state the call asks for. A mount the service
 cannot release because something holds it refuses the stop with `MountsBusy`,
@@ -4726,6 +5216,8 @@ func ServiceStop(
 }
 
 /* Report whether the Lore background service is running, and its metadata.
+
+This call does not take a cancel yet.
 
 Answers from inside the service when called there, and otherwise reaches the
 one that is listening. Nothing listening is an answer rather than a failure:
@@ -4772,6 +5264,8 @@ func ServiceStatus(
 
 /* Name the executable the Lore background service runs from, for this machine.
 
+This call does not take a cancel.
+
 Written to the user-level global config, so it holds for later commands and
 for other clients that read it. An empty `executable` clears the setting.
 Naming it decides which build serves the machine, rather than leaving that to
@@ -4803,6 +5297,8 @@ func ServiceSetExecutable(
 
 /* Move every virtual instance's external directory to a new external root, `args->path`, and
 name it in the setting, for the caller's global data directory.
+
+This call does not take a cancel yet.
 
 Runs in the calling process, and is never relayed to the service. Stops the running service
 and holds its socket until the move ends, then starts the service again. A relative `path`
@@ -4845,6 +5341,8 @@ func ServiceSetExternalDirectory(
 
 /* Set whether commands are carried out by the Lore background service.
 
+This call does not take a cancel.
+
 Written to the user-level global config, so the service stays in use for
 later commands rather than for one command at a time. A non-zero `enabled`
 turns it on; zero turns it off.
@@ -4875,6 +5373,13 @@ func ServiceSetUseAutomatically(
 
 /* Subscribe to repository notifications.
 
+`LORE_EVENT_COMPLETE` means the subscription is in place, and the callback and its
+`user_context` stay in use until `LORE_EVENT_END`. Cancelling the call's token after
+`COMPLETE` ends the subscription, as `lore_notification_unsubscribe` does, and `END` follows.
+`lore_shutdown` ends it the same way. Where a subscription to the repository is already in
+place, the call changes nothing, `END` follows `COMPLETE`, and its token does not end that
+subscription. Until `COMPLETE`, this call does not take a cancel yet.
+
 # Events
 
 Events are delivered via the callback as `lore_event_t`. Use the `tag` field to identify the event type.
@@ -4898,7 +5403,8 @@ These events are emitted by all interface functions:
 | `LORE_EVENT_NOTIFICATION_BRANCH_DELETED` | `lore_notification_branch_deleted_event_data_t` | Emitted when a branch is deleted in the repository (push notification) |
 | `LORE_EVENT_NOTIFICATION_BRANCH_PUSHED` | `lore_notification_branch_pushed_event_data_t` | Emitted when a branch is pushed to (push notification) |
 | `LORE_EVENT_NOTIFICATION_RESOURCE_LOCKED` | `lore_notification_resource_locked_event_data_t` | Emitted when a resource is locked (push notification) |
-| `LORE_EVENT_NOTIFICATION_RESOURCE_UNLOCKED` | `lore_notification_resource_unlocked_event_data_t` | Emitted when a resource is unlocked (push notification) | */
+| `LORE_EVENT_NOTIFICATION_RESOURCE_UNLOCKED` | `lore_notification_resource_unlocked_event_data_t` | Emitted when a resource is unlocked (push notification) |
+| `LORE_EVENT_NOTIFICATION_REPOSITORY_RENAMED` | `lore_notification_repository_renamed_event_data_t` | Emitted when the repository is renamed (push notification) | */
 func NotificationSubscribe(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreNotificationSubscribeArgsFFI,
@@ -4911,6 +5417,8 @@ func NotificationSubscribe(
 }
 
 /* Unsubscribe from repository notifications.
+
+This call does not take a cancel.
 
 # Events
 
@@ -4943,7 +5451,9 @@ func NotificationUnsubscribe(
 }
 
 /* Retrieve repository metadata. Reads a single key, or all entries when no
-key is given. */
+key is given.
+
+This call does not take a cancel yet. */
 func RepositoryMetadataGet(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryMetadataGetArgsFFI,
@@ -4955,7 +5465,9 @@ func RepositoryMetadataGet(
 	}
 }
 
-/* Set repository metadata key-value pairs. */
+/* Set repository metadata key-value pairs.
+
+This call does not take a cancel yet. */
 func RepositoryMetadataSet(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryMetadataSetArgsFFI,
@@ -4968,7 +5480,9 @@ func RepositoryMetadataSet(
 }
 
 /* Clear repository metadata keys. Clears all user-defined keys when none are
-given. */
+given.
+
+This call does not take a cancel yet. */
 func RepositoryMetadataClear(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryMetadataClearArgsFFI,
@@ -4981,9 +5495,26 @@ func RepositoryMetadataClear(
 }
 
 /* List the registered instances of the repository, each through a
-`LORE_EVENT_REPOSITORY_INSTANCE` event. A registration whose data is missing
-from the local store, malformed, or can't be read is left out, and a
-`LORE_EVENT_LOG` warning counts those left out of each kind. */
+`LORE_EVENT_REPOSITORY_INSTANCE` event.
+
+This call does not take a cancel yet.
+
+The event's `vfs_type` field gives the instance's VFS. An ordinary instance
+reports `LORE_REPOSITORY_INSTANCE_VFS_NONE`. An instance whose VFS can't be
+read reports `LORE_REPOSITORY_INSTANCE_VFS_UNREADABLE`, and a
+`LORE_EVENT_LOG` warning gives the reason. The call sends one warning for
+each such instance. When the reason applies to the whole external root, for
+example while the root is unavailable, the call sends one warning that
+gives the count of those instances.
+
+The event's `mount_state` field says whether the instance is mounted. Only
+the Lore service knows which instances are mounted. When another process
+runs the call, a virtual instance reports
+`LORE_REPOSITORY_INSTANCE_MOUNT_STATE_UNKNOWN`.
+
+A registration whose data is missing from the local store, malformed, or
+can't be read is left out, and a `LORE_EVENT_LOG` warning counts those left
+out of each kind. */
 func RepositoryInstanceList(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryInstanceListArgsFFI,
@@ -4999,12 +5530,24 @@ func RepositoryInstanceList(
 exists, those whose path holds no checkout, and those whose path now holds
 a repository naming a different current instance. Each removed instance is
 reported through a `LORE_EVENT_REPOSITORY_INSTANCE` event whose `stale` field
-gives the reason. Also removes each registration whose data is missing from
+gives the reason. A removed instance whose VFS can't be read reports
+`LORE_REPOSITORY_INSTANCE_VFS_UNREADABLE`, and a `LORE_EVENT_LOG` warning
+says why. `lore_repository_instance_list` describes these warnings. Also
+removes each registration whose data is missing from
 the local store or malformed, reported with `stale` 4, and, where it finds any,
-then registers the current instance again where it has no registration. Under
-`globals.dry_run`
-the call removes and registers nothing and still reports each such
-registration. */
+then registers the current instance again where it has no registration.
+
+A path is judged as this machine sees it. An instance in use on another
+machine or in another container over the same store is
+removed as well: it loses its current branch, current revision
+and staged state, its files stay, and it then fails to open, so what it had
+not committed is recovered only by hand. No other call removes the
+registration of an instance other than the one it runs on.
+
+Under `globals.dry_run` the call removes and registers nothing and still
+reports each instance and registration it would remove.
+
+This call does not take a cancel yet. */
 func RepositoryInstancePrune(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryInstancePruneArgsFFI,
@@ -5019,7 +5562,9 @@ func RepositoryInstancePrune(
 /* Delete the current repository instance: unmount (if SWFS and in service),
 deregister from the mutable store, and delete associated directories.
 With `dry_run` set in `globals`, emits events describing what would be deleted
-without performing any changes. */
+without performing any changes.
+
+This call does not take a cancel yet. */
 func RepositoryInstanceDelete(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryInstanceDeleteArgsFFI,
@@ -5034,7 +5579,9 @@ func RepositoryInstanceDelete(
 /* Move the current repository instance to a new path: update registry metadata
 and remap mount (for SWFS in service context) or move directory (for regular
 instances).
-With `dry_run` set in `globals`, checks that the move can be made without performing it. */
+With `dry_run` set in `globals`, checks that the move can be made without performing it.
+
+This call does not take a cancel yet. */
 func RepositoryInstanceMove(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryInstanceMoveArgsFFI,
@@ -5059,6 +5606,8 @@ is copied; a refusal before that, of the store or the destination, comes only wi
 completion. Delivers `LORE_EVENT_REPOSITORY_INSTANCE_CLONE_PROGRESS` per phase, and each event
 interval (`globals->event_interval_ms`) while it copies, and
 `LORE_EVENT_REPOSITORY_INSTANCE_CLONE_COMPLETE`, which names the new instance.
+
+This call does not take a cancel yet.
 
 Fails with:
 - error code 9 (not supported) for a clone that cannot share blocks while `args->allow_copy`
@@ -5105,7 +5654,9 @@ func RepositoryInstanceClone(
 }
 
 /* Update the recorded path of the current repository instance to its present
-location. */
+location.
+
+This call does not take a cancel yet. */
 func RepositoryUpdatePath(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryUpdatePathArgsFFI,
@@ -5117,7 +5668,9 @@ func RepositoryUpdatePath(
 	}
 }
 
-/* Read a configuration value of the current repository by key. */
+/* Read a configuration value of the current repository by key.
+
+This call does not take a cancel yet. */
 func RepositoryConfigGet(
 	globals *types.LoreGlobalArgsFFI,
 	args *types.LoreRepositoryConfigGetArgsFFI,
@@ -5132,6 +5685,8 @@ func RepositoryConfigGet(
 /* Open a memory-based revision tree handle on the given
 `(store, repository, revision_hash)` tuple. `revision_hash == 0` opens an
 empty tree suitable for committing an initial revision.
+
+This call does not take a cancel yet.
 
 The tree keeps the storage handle's claim on its stores for as long as it is
 open, past `lore_storage_close` on that handle.
@@ -5151,6 +5706,8 @@ func RevisionTreeLoad(
 }
 
 /* Release a memory-based revision tree handle.
+
+This call does not take a cancel.
 
 Subsequent calls against the same handle return `InvalidArguments`. The
 call blocks until every in-flight op on the handle has paired its
@@ -5181,6 +5738,8 @@ func RevisionTreeClose(
 /* Resolve a UTF-8 path against a loaded revision tree to a node id. An empty
 path resolves to the root node.
 
+This call does not take a cancel yet.
+
 | Terminal event                                       | Payload                                             | Notes                                                       |
 |------------------------------------------------------|-----------------------------------------------------|-------------------------------------------------------------|
 | `LORE_EVENT_REVISION_TREE_RESOLVE_PATH_COMPLETE`     | `lore_revision_tree_resolve_path_complete_event_data_t` | Carries the resolved node id and the per-call outcome   | */
@@ -5196,6 +5755,8 @@ func RevisionTreeResolvePath(
 }
 
 /* Stream the children of a directory node in a loaded revision tree.
+
+This call does not take a cancel yet.
 
 Moves and deletions on the same handle may run beside the listing: a child
 moved away meanwhile may be left out, and a child may be reported twice. A
@@ -5219,6 +5780,8 @@ func RevisionTreeListChildren(
 
 /* Fetch the per-node record for a single node id in a loaded revision tree.
 
+This call does not take a cancel yet.
+
 | Terminal event                          | Payload                                     | Notes                                                          |
 |-----------------------------------------|---------------------------------------------|----------------------------------------------------------------|
 | `LORE_EVENT_REVISION_TREE_NODE_INFO`    | `lore_revision_tree_node_info_event_data_t` | Carries the node record, uniform across every node id (revision metadata: `lore_revision_tree_info`) | */
@@ -5236,6 +5799,8 @@ func RevisionTreeNodeInfo(
 /* Fetch the loaded revision's record-level metadata (parents, creation
 timestamp, author identity, metadata key count). Revision-scoped — no node id.
 
+This call does not take a cancel yet.
+
 | Terminal event                     | Payload                                | Notes                                                   |
 |------------------------------------|----------------------------------------|---------------------------------------------------------|
 | `LORE_EVENT_REVISION_TREE_INFO`    | `lore_revision_tree_info_event_data_t` | Carries the revision record metadata for the handle     | */
@@ -5252,6 +5817,8 @@ func RevisionTreeInfo(
 
 /* Reconstruct the full UTF-8 path for a node id by walking parent pointers,
 relative to the handle's own tree root.
+
+This call does not take a cancel yet.
 
 | Terminal event                       | Payload                                     | Notes                                                  |
 |--------------------------------------|---------------------------------------------|--------------------------------------------------------|
@@ -5282,6 +5849,8 @@ entry's code. The
 load is heavy concurrent change on the handle, or a store asking the tree to slow
 down, and a caller can retry. The batch reports `LORE_ERROR_CODE_SLOW_DOWN` where
 every failed entry did.
+
+This call does not take a cancel yet.
 
 A link entry's target revision is not resolved here, so a link naming a
 revision that cannot be read is accepted and fails only when something later
@@ -5319,6 +5888,8 @@ batch removed. An entry the tree gave up on under load, heavy concurrent change
 on the handle or a store asking it to slow down, reports
 `LORE_ERROR_CODE_SLOW_DOWN` instead, which a caller can retry. The batch reports
 `LORE_ERROR_CODE_SLOW_DOWN` where every failed entry did.
+
+This call does not take a cancel yet.
 
 A node the loaded revision holds is **staged** for deletion and stays in the
 tree: it keeps its name and its place among its siblings, still lists through
@@ -5381,6 +5952,8 @@ load, a store asking it to slow down, reports `LORE_ERROR_CODE_SLOW_DOWN`
 instead, which a caller can retry. The batch reports `LORE_ERROR_CODE_SLOW_DOWN`
 where every failed entry did.
 
+This call does not take a cancel yet.
+
 Only a file is modifiable: a directory's size and address are derived at
 commit and a link's address is its target. A zero `address.context` preserves
 the node's existing file id rather than generating one, which is the opposite
@@ -5426,6 +5999,8 @@ instead. The load is heavy concurrent change on the handle, or a store asking th
 to slow down, and a caller can retry. The batch reports `LORE_ERROR_CODE_SLOW_DOWN`
 where every failed entry did.
 
+This call does not take a cancel yet.
+
 A move keeps the node: its node id, its `file_id` and its children come along, and
 the change is recorded as a move rather than as a deletion and an addition, so the
 revision graph carries the node's history across it. The node reports
@@ -5467,6 +6042,8 @@ func RevisionTreeMove(
 
 /* Record a batch of `(key, value)` pairs on a loaded revision tree's in-progress
 metadata.
+
+This call does not take a cancel yet.
 
 `value` is a `lore_metadata_t`, which carries its own kind — set the union's
 `tag` and the matching member. There is no separate format field and nothing
@@ -5518,6 +6095,8 @@ func RevisionTreeMetadataSet(
 
 /* Read a batch of metadata values from a loaded revision tree.
 
+This call does not take a cancel yet.
+
 By default this reads only the **revision being built** — what
 `lore_revision_tree_metadata_set` recorded on this handle, which is exactly
 what `lore_revision_tree_commit` will write. Nothing is inherited from the
@@ -5564,6 +6143,8 @@ Every entry is checked before any key is removed, so one bad entry rejects the
 call and removes nothing; the reason names the offending entry's batch index,
 which a caller leaving `entry_id` at zero has no other way to identify.
 
+This call does not take a cancel yet.
+
 **Clearing a key that is not set is a no-op success**, not a failure. The
 terminal's `removed` field says which happened: `1` when the key was there and
 is now gone, `0` when there was nothing to remove. A repeated key is likewise
@@ -5591,6 +6172,8 @@ func RevisionTreeMetadataClear(
 }
 
 /* Freeze a loaded revision tree into a new revision and advance its branch tip.
+
+This call does not take a cancel yet.
 
 **The branch is not an argument.** It is the revision's own, read from the
 `branch` metadata key: set it with `lore_revision_tree_metadata_set` to start a
@@ -5673,6 +6256,8 @@ func RevisionTreeCommit(
 
 /* Resolve `args->revision` to a revision at each location the call consults.
 
+This call does not take a cancel yet.
+
 The call consults the remote of `args->store`, if it has one, then the local store: the local
 store alone where `local` or `offline` is set in `globals` or was set when `args->store` was
 opened, and the remote alone where `remote` is. Its work at one location never reads or writes
@@ -5731,6 +6316,8 @@ func RevisionGraphRevisionResolve(
 
 /* Resolve `args->name` to the branch it names at each location the call consults.
 
+This call does not take a cancel yet.
+
 An archived branch's name no longer names it, so the call doesn't resolve an archived branch,
 except, in the local store, one an older version of Lore archived whose id derives from its
 name. The call consults the locations, works at each, and fails as
@@ -5787,6 +6374,8 @@ func RevisionGraphBranchResolve(
 }
 
 /* List the branches of `args->repository` at each location the call consults.
+
+This call does not take a cancel yet.
 
 The call consults the locations, works at each, and fails as
 `lore_revision_graph_revision_resolve` describes. It sends a `LORE_EVENT_REVISION_GRAPH_BRANCH`
@@ -5845,6 +6434,8 @@ func RevisionGraphBranchList(
 }
 
 /* Read the metadata of `args->branch` at each location the call consults.
+
+This call does not take a cancel yet.
 
 The call consults the locations, works at each, and fails as
 `lore_revision_graph_revision_resolve` describes. It sends a
@@ -5910,6 +6501,8 @@ func RevisionGraphBranchMetadataGet(
 
 /* Edit the metadata of `args->branch` at each location the call consults: set each of
 `args->entries`, replacing the value its key holds, and remove each key of `args->remove`.
+
+This call does not take a cancel yet.
 
 The call consults the locations `lore_revision_graph_revision_resolve` describes, the remote
 first, and checks its arguments before it reads either. Neither list may name a read-only key:
@@ -6000,6 +6593,8 @@ func RevisionGraphBranchMetadataSet(
 
 /* Create a branch named `args->name` in `args->category`, starting at the revision `args->from`
 names, at each location the call consults.
+
+This call does not take a cancel yet.
 
 With no location flag, the call creates the branch at the remote, if `args->store` has one, and
 in the local store; `local` or `offline` creates it in the local store alone, and `remote` at
@@ -6095,6 +6690,8 @@ func RevisionGraphBranchCreate(
 
 /* Archive `args->branch` at each location the call consults.
 
+This call does not take a cancel yet.
+
 With no location flag, the call archives the branch at the remote, if `args->store` has one,
 and in the local store; `local` or `offline` archives it in the local store alone, and `remote`
 at the remote alone. An archive releases the branch's name and keeps its metadata and latest, so
@@ -6174,6 +6771,8 @@ func RevisionGraphBranchArchive(
 }
 
 /* Sync the local latest of `args->branch` to the revision `args->target` names.
+
+This call does not take a cancel yet.
 
 With no location flag or with `remote`, the call looks the target up at the remote, if
 `args->store` has one; with `local` or `offline`, or on a storage handle without a remote, it
@@ -6271,6 +6870,8 @@ func RevisionGraphBranchSync(
 }
 
 /* Publish the local history of `args->branch` to the remote of `args->store`.
+
+This call does not take a cancel yet.
 
 The call always writes to the remote: `local` and `offline`, on the call or on `args->store`,
 fail it, and `remote` means the same as no flag. It walks the branch's local history back to
@@ -6407,6 +7008,18 @@ func SetCompressionMode(mode types.LoreCompressionMode) (int32, error) {
 // payload had already fixed it — the latter is not treated as an error.
 func SetCompressionLevel(level int32) (int32, error) {
 	return native.SetCompressionLevel(level)
+}
+
+func CancelTokenCreate() (types.LoreCancelToken, error) {
+	return native.CancelTokenCreate()
+}
+
+func Cancel(token types.LoreCancelToken) error {
+	return native.Cancel(token)
+}
+
+func CancelTokenDestroy(token types.LoreCancelToken) error {
+	return native.CancelTokenDestroy(token)
 }
 
 // Version returns the Lore library version string.

@@ -23,7 +23,7 @@ type LoreGlobalArgs struct {
 	Local bool
 	/* Use only remote data */
 	Remote bool
-	/* Dry run mode, only report what would have been changed and perform no changes to local file system */
+	/* Dry run mode, only report what would have been changed and perform no changes, locally or on the remote */
 	DryRun bool
 	/* Number of parallel storage connections for bulk data transfer, 0 for the default of 1.
 	At most 10 are opened */
@@ -96,6 +96,9 @@ type LoreGlobalArgs struct {
 
 	A level above the highest known behaves as the highest known. */
 	Stats uint32
+	/* The token that cancels this call, from `lore_cancel_token_create`. With zero, or a value
+	that names no token, only `lore_shutdown` cancels the call. */
+	CancelToken LoreCancelToken
 	/* How often an operation emits progress events, in milliseconds. Applies
 	whatever `stats` is set to, statistics being reported once at the end
 	rather than on an interval. Zero takes [`DEFAULT_EVENT_INTERVAL_MS`]. */
@@ -146,7 +149,7 @@ type LoreGlobalArgsFFI struct {
 	Local uint8
 	/* Use only remote data */
 	Remote uint8
-	/* Dry run mode, only report what would have been changed and perform no changes to local file system */
+	/* Dry run mode, only report what would have been changed and perform no changes, locally or on the remote */
 	DryRun uint8
 	/* Number of parallel storage connections for bulk data transfer, 0 for the default of 1.
 	At most 10 are opened */
@@ -219,6 +222,9 @@ type LoreGlobalArgsFFI struct {
 
 	A level above the highest known behaves as the highest known. */
 	Stats uint32
+	/* The token that cancels this call, from `lore_cancel_token_create`. With zero, or a value
+	that names no token, only `lore_shutdown` cancels the call. */
+	CancelToken LoreCancelToken
 	/* How often an operation emits progress events, in milliseconds. Applies
 	whatever `stats` is set to, statistics being reported once at the end
 	rather than on an interval. Zero takes [`DEFAULT_EVENT_INTERVAL_MS`]. */
@@ -321,6 +327,7 @@ func NewLoreGlobalArgs(opts LoreGlobalArgs) (LoreGlobalArgsFFI, func()) {
 		IdentityToken:         valIdentityToken,
 		AccessToken:           valAccessToken,
 		Stats:                 opts.Stats,
+		CancelToken:           opts.CancelToken,
 		EventIntervalMs:       opts.EventIntervalMs,
 		AuthMode:              opts.AuthMode,
 		TrustRemote:           valTrustRemote,
@@ -665,6 +672,14 @@ type LoreBranchDiffArgs struct {
 	Path string
 	/* Attempt to auto resolve conflicts */
 	AutoResolve bool
+	/* Send each listed file's patch, where it has one, after the file's event */
+	FileDiff bool
+	/* Number of unchanged context lines per unified-diff hunk */
+	ContextLines uint32
+	/* Treat lines that differ only in trailing whitespace as equal */
+	IgnoreWhitespaceEol bool
+	/* Collapse runs of internal whitespace to a single space for comparison */
+	IgnoreWhitespaceInline bool
 }
 
 type LoreBranchDiffArgsFFI struct {
@@ -676,6 +691,14 @@ type LoreBranchDiffArgsFFI struct {
 	Path LoreString
 	/* Attempt to auto resolve conflicts */
 	AutoResolve uint8
+	/* Send each listed file's patch, where it has one, after the file's event */
+	FileDiff uint8
+	/* Number of unchanged context lines per unified-diff hunk */
+	ContextLines uint32
+	/* Treat lines that differ only in trailing whitespace as equal */
+	IgnoreWhitespaceEol uint8
+	/* Collapse runs of internal whitespace to a single space for comparison */
+	IgnoreWhitespaceInline uint8
 }
 
 func NewLoreBranchDiffArgs(opts LoreBranchDiffArgs) (LoreBranchDiffArgsFFI, func()) {
@@ -683,19 +706,29 @@ func NewLoreBranchDiffArgs(opts LoreBranchDiffArgs) (LoreBranchDiffArgsFFI, func
 	valTarget, cleanupTarget := NewLoreString(opts.Target)
 	valPath, cleanupPath := NewLoreString(opts.Path)
 	valAutoResolve, cleanupAutoResolve := Newuint8(opts.AutoResolve)
+	valFileDiff, cleanupFileDiff := Newuint8(opts.FileDiff)
+	valIgnoreWhitespaceEol, cleanupIgnoreWhitespaceEol := Newuint8(opts.IgnoreWhitespaceEol)
+	valIgnoreWhitespaceInline, cleanupIgnoreWhitespaceInline := Newuint8(opts.IgnoreWhitespaceInline)
 
 	cleanup := func() {
 		cleanupSource()
 		cleanupTarget()
 		cleanupPath()
 		cleanupAutoResolve()
+		cleanupFileDiff()
+		cleanupIgnoreWhitespaceEol()
+		cleanupIgnoreWhitespaceInline()
 	}
 
 	return LoreBranchDiffArgsFFI{
-		Source:      valSource,
-		Target:      valTarget,
-		Path:        valPath,
-		AutoResolve: valAutoResolve,
+		Source:                 valSource,
+		Target:                 valTarget,
+		Path:                   valPath,
+		AutoResolve:            valAutoResolve,
+		FileDiff:               valFileDiff,
+		ContextLines:           opts.ContextLines,
+		IgnoreWhitespaceEol:    valIgnoreWhitespaceEol,
+		IgnoreWhitespaceInline: valIgnoreWhitespaceInline,
 	}, cleanup
 }
 
@@ -1268,7 +1301,9 @@ type LoreBranchMetadataSetArgs struct {
 	Branch string
 	/* Metadata keys to set (parallel with `values`/`formats`) */
 	Keys []string
-	/* Values to set, one per key (decoded per the matching `formats` entry) */
+	/* Values to set, one per key (decoded per the matching `formats` entry). A value with the format
+	`LORE_METADATA_TYPE_BINARY` is the UTF-8 path of a file: Lore stores the file's content and
+	records its address as a `LORE_METADATA_TYPE_ADDRESS` value */
 	Values []string
 	/* Value type for each key, one per key */
 	Formats LoreMetadataTypeArray
@@ -1279,7 +1314,9 @@ type LoreBranchMetadataSetArgsFFI struct {
 	Branch LoreString
 	/* Metadata keys to set (parallel with `values`/`formats`) */
 	Keys LoreStringArrayFFI
-	/* Values to set, one per key (decoded per the matching `formats` entry) */
+	/* Values to set, one per key (decoded per the matching `formats` entry). A value with the format
+	`LORE_METADATA_TYPE_BINARY` is the UTF-8 path of a file: Lore stores the file's content and
+	records its address as a `LORE_METADATA_TYPE_ADDRESS` value */
 	Values LoreStringArrayFFI
 	/* Value type for each key, one per key */
 	Formats LoreMetadataTypeArrayFFI
@@ -1668,7 +1705,9 @@ type LoreFileMetadataSetArgs struct {
 	Paths []string
 	/* An array of keys */
 	Keys []string
-	/* An array of values */
+	/* An array of values. A value with the format
+	`LORE_METADATA_TYPE_BINARY` is the UTF-8 path of a file: Lore stores the file's content and
+	records its address as a `LORE_METADATA_TYPE_ADDRESS` value */
 	Values []string
 	/* Pointer to an array of formats */
 	Formats LoreMetadataTypeArray
@@ -1681,7 +1720,9 @@ type LoreFileMetadataSetArgsFFI struct {
 	Paths LoreStringArrayFFI
 	/* An array of keys */
 	Keys LoreStringArrayFFI
-	/* An array of values */
+	/* An array of values. A value with the format
+	`LORE_METADATA_TYPE_BINARY` is the UTF-8 path of a file: Lore stores the file's content and
+	records its address as a `LORE_METADATA_TYPE_ADDRESS` value */
 	Values LoreStringArrayFFI
 	/* Pointer to an array of formats */
 	Formats LoreMetadataTypeArrayFFI
@@ -1710,6 +1751,55 @@ func NewLoreFileMetadataSetArgs(opts LoreFileMetadataSetArgs) (LoreFileMetadataS
 		Values:  valValues,
 		Formats: valFormats,
 		Entries: valEntries,
+	}, cleanup
+}
+
+type LoreFileUnmergeableSetArgs struct {
+	/* Paths of the files, or of directories standing for every file below them */
+	Paths []string
+	/* The decision to give each file */
+	Decision LoreUnmergeableDecision
+}
+
+type LoreFileUnmergeableSetArgsFFI struct {
+	/* Paths of the files, or of directories standing for every file below them */
+	Paths LoreStringArrayFFI
+	/* The decision to give each file */
+	Decision LoreUnmergeableDecision
+}
+
+func NewLoreFileUnmergeableSetArgs(opts LoreFileUnmergeableSetArgs) (LoreFileUnmergeableSetArgsFFI, func()) {
+	valPaths, cleanupPaths := NewLoreStringArray(opts.Paths)
+
+	cleanup := func() {
+		cleanupPaths()
+	}
+
+	return LoreFileUnmergeableSetArgsFFI{
+		Paths:    valPaths,
+		Decision: opts.Decision,
+	}, cleanup
+}
+
+type LoreFileUnmergeableShowArgs struct {
+	/* Paths of the files, or of directories standing for every file below them */
+	Paths []string
+}
+
+type LoreFileUnmergeableShowArgsFFI struct {
+	/* Paths of the files, or of directories standing for every file below them */
+	Paths LoreStringArrayFFI
+}
+
+func NewLoreFileUnmergeableShowArgs(opts LoreFileUnmergeableShowArgs) (LoreFileUnmergeableShowArgsFFI, func()) {
+	valPaths, cleanupPaths := NewLoreStringArray(opts.Paths)
+
+	cleanup := func() {
+		cleanupPaths()
+	}
+
+	return LoreFileUnmergeableShowArgsFFI{
+		Paths: valPaths,
 	}, cleanup
 }
 
@@ -1754,7 +1844,8 @@ func NewLoreFileResetArgs(opts LoreFileResetArgs) (LoreFileResetArgsFFI, func())
 type LoreFileResetToLastMergedArgs struct {
 	/* Pointer to an array of paths */
 	Paths []string
-	/* Branch whose last merged revision to reset to */
+	/* Branch whose last merge to reset to: a branch the current branch was created from, or one
+	created from the current branch */
 	Branch string
 	/* Delete what the revision does not hold within the view: untracked files, whatever the
 	ignore file says, and files the view excludes. Nested repositories stay */
@@ -1766,7 +1857,8 @@ type LoreFileResetToLastMergedArgs struct {
 type LoreFileResetToLastMergedArgsFFI struct {
 	/* Pointer to an array of paths */
 	Paths LoreStringArrayFFI
-	/* Branch whose last merged revision to reset to */
+	/* Branch whose last merge to reset to: a branch the current branch was created from, or one
+	created from the current branch */
 	Branch LoreString
 	/* Delete what the revision does not hold within the view: untracked files, whatever the
 	ignore file says, and files the view excludes. Nested repositories stay */
@@ -3435,6 +3527,10 @@ type LoreRevisionInfoArgs struct {
 	Delta bool
 	/* Include file metadata entries */
 	Metadata bool
+	/* Repository to read, through this instance; zero, or this instance's own ID, reads this
+	instance's repository. Another repository's revision that names no branch, or an empty
+	`revision`, is taken on that repository's default branch */
+	Repository LorePartition
 }
 
 type LoreRevisionInfoArgsFFI struct {
@@ -3444,6 +3540,10 @@ type LoreRevisionInfoArgsFFI struct {
 	Delta uint8
 	/* Include file metadata entries */
 	Metadata uint8
+	/* Repository to read, through this instance; zero, or this instance's own ID, reads this
+	instance's repository. Another repository's revision that names no branch, or an empty
+	`revision`, is taken on that repository's default branch */
+	Repository LorePartition
 }
 
 func NewLoreRevisionInfoArgs(opts LoreRevisionInfoArgs) (LoreRevisionInfoArgsFFI, func()) {
@@ -3458,9 +3558,10 @@ func NewLoreRevisionInfoArgs(opts LoreRevisionInfoArgs) (LoreRevisionInfoArgsFFI
 	}
 
 	return LoreRevisionInfoArgsFFI{
-		Revision: valRevision,
-		Delta:    valDelta,
-		Metadata: valMetadata,
+		Revision:   valRevision,
+		Delta:      valDelta,
+		Metadata:   valMetadata,
+		Repository: opts.Repository,
 	}, cleanup
 }
 
@@ -3471,6 +3572,14 @@ type LoreRevisionDiffArgs struct {
 	RevisionTarget string
 	/* Repository-relative paths to restrict the diff to; empty for all */
 	Paths []string
+	/* Send each listed file's patch, where it has one, after the file's event */
+	FileDiff bool
+	/* Number of unchanged context lines per unified-diff hunk */
+	ContextLines uint32
+	/* Treat lines that differ only in trailing whitespace as equal */
+	IgnoreWhitespaceEol bool
+	/* Collapse runs of internal whitespace to a single space for comparison */
+	IgnoreWhitespaceInline bool
 }
 
 type LoreRevisionDiffArgsFFI struct {
@@ -3480,23 +3589,41 @@ type LoreRevisionDiffArgsFFI struct {
 	RevisionTarget LoreString
 	/* Repository-relative paths to restrict the diff to; empty for all */
 	Paths LoreStringArrayFFI
+	/* Send each listed file's patch, where it has one, after the file's event */
+	FileDiff uint8
+	/* Number of unchanged context lines per unified-diff hunk */
+	ContextLines uint32
+	/* Treat lines that differ only in trailing whitespace as equal */
+	IgnoreWhitespaceEol uint8
+	/* Collapse runs of internal whitespace to a single space for comparison */
+	IgnoreWhitespaceInline uint8
 }
 
 func NewLoreRevisionDiffArgs(opts LoreRevisionDiffArgs) (LoreRevisionDiffArgsFFI, func()) {
 	valRevisionSource, cleanupRevisionSource := NewLoreString(opts.RevisionSource)
 	valRevisionTarget, cleanupRevisionTarget := NewLoreString(opts.RevisionTarget)
 	valPaths, cleanupPaths := NewLoreStringArray(opts.Paths)
+	valFileDiff, cleanupFileDiff := Newuint8(opts.FileDiff)
+	valIgnoreWhitespaceEol, cleanupIgnoreWhitespaceEol := Newuint8(opts.IgnoreWhitespaceEol)
+	valIgnoreWhitespaceInline, cleanupIgnoreWhitespaceInline := Newuint8(opts.IgnoreWhitespaceInline)
 
 	cleanup := func() {
 		cleanupRevisionSource()
 		cleanupRevisionTarget()
 		cleanupPaths()
+		cleanupFileDiff()
+		cleanupIgnoreWhitespaceEol()
+		cleanupIgnoreWhitespaceInline()
 	}
 
 	return LoreRevisionDiffArgsFFI{
-		RevisionSource: valRevisionSource,
-		RevisionTarget: valRevisionTarget,
-		Paths:          valPaths,
+		RevisionSource:         valRevisionSource,
+		RevisionTarget:         valRevisionTarget,
+		Paths:                  valPaths,
+		FileDiff:               valFileDiff,
+		ContextLines:           opts.ContextLines,
+		IgnoreWhitespaceEol:    valIgnoreWhitespaceEol,
+		IgnoreWhitespaceInline: valIgnoreWhitespaceInline,
 	}, cleanup
 }
 
@@ -3676,7 +3803,9 @@ func NewLoreRevisionMetadataListArgs(opts LoreRevisionMetadataListArgs) (LoreRev
 type LoreRevisionMetadataSetArgs struct {
 	/* Metadata keys (parallel with `values` and `formats`) */
 	Keys []string
-	/* Metadata values, decoded per the matching format */
+	/* Metadata values, decoded per the matching format. A value with the format
+	`LORE_METADATA_TYPE_BINARY` is the UTF-8 path of a file: Lore stores the file's content and
+	records its address as a `LORE_METADATA_TYPE_ADDRESS` value */
 	Values []string
 	/* Value type for each entry */
 	Formats LoreMetadataTypeArray
@@ -3685,7 +3814,9 @@ type LoreRevisionMetadataSetArgs struct {
 type LoreRevisionMetadataSetArgsFFI struct {
 	/* Metadata keys (parallel with `values` and `formats`) */
 	Keys LoreStringArrayFFI
-	/* Metadata values, decoded per the matching format */
+	/* Metadata values, decoded per the matching format. A value with the format
+	`LORE_METADATA_TYPE_BINARY` is the UTF-8 path of a file: Lore stores the file's content and
+	records its address as a `LORE_METADATA_TYPE_ADDRESS` value */
 	Values LoreStringArrayFFI
 	/* Value type for each entry */
 	Formats LoreMetadataTypeArrayFFI
@@ -4896,7 +5027,9 @@ func NewLoreRepositoryMetadataGetArgs(opts LoreRepositoryMetadataGetArgs) (LoreR
 type LoreRepositoryMetadataSetArgs struct {
 	/* Metadata keys to set, positionally aligned with `values` and `formats` */
 	Keys []string
-	/* Values to set, one per key, encoded per the matching `formats` entry */
+	/* Values to set, one per key, encoded per the matching `formats` entry. A value with the format
+	`LORE_METADATA_TYPE_BINARY` is the UTF-8 path of a file: Lore stores the file's content and
+	records its address as a `LORE_METADATA_TYPE_ADDRESS` value */
 	Values []string
 	/* Value format/type for each key-value pair */
 	Formats LoreMetadataTypeArray
@@ -4905,7 +5038,9 @@ type LoreRepositoryMetadataSetArgs struct {
 type LoreRepositoryMetadataSetArgsFFI struct {
 	/* Metadata keys to set, positionally aligned with `values` and `formats` */
 	Keys LoreStringArrayFFI
-	/* Values to set, one per key, encoded per the matching `formats` entry */
+	/* Values to set, one per key, encoded per the matching `formats` entry. A value with the format
+	`LORE_METADATA_TYPE_BINARY` is the UTF-8 path of a file: Lore stores the file's content and
+	records its address as a `LORE_METADATA_TYPE_ADDRESS` value */
 	Values LoreStringArrayFFI
 	/* Value format/type for each key-value pair */
 	Formats LoreMetadataTypeArrayFFI

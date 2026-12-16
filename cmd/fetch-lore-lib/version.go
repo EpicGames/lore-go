@@ -4,7 +4,7 @@
 package main
 
 const (
-	loreVersion         = "v0.15.0"
+	loreVersion         = "v0.16.0"
 	loreRevision        = ""
 	loreSiblingRevision = ""
 	loreBranch          = ""
@@ -19,3 +19,13 @@ const (
 	loreArtifactFormat = "archive"
 	loreArtifactNaming = "triple"
 )
+
+// loreArtifactSHA256 maps each release artifact name to the SHA-256 the
+// fetcher requires of its download, baked from $LORE_ARTIFACT_SHA256SUMS.
+var loreArtifactSHA256 = map[string]string{
+	"liblore-v0.16.0-aarch64-apple-darwin.tar.gz":                      "e9fed72e4d3fac85137971aabc8f3db59d1971633954ef63698f5479dc7790cf",
+	"liblore-v0.16.0-aarch64-unknown-linux-gnu-neoverse-512tvb.tar.gz": "35f028e8a3e29cacad2401cd04e816ab90cb9b540198057cccf9757dd01e59ba",
+	"liblore-v0.16.0-aarch64-unknown-linux-gnu.tar.gz":                 "084858b21725c6f1ac75f68096180e5ac313f7dffff34f1e01e9486a74c96515",
+	"liblore-v0.16.0-x86_64-pc-windows-msvc.zip":                       "b012d4b7f2111955c59fc17db7217db7cb6d3dd1bdcf534146316a9f0de8cee6",
+	"liblore-v0.16.0-x86_64-unknown-linux-gnu.tar.gz":                  "c06614c71aaa91507d9f4565f2659946342750f2d01c0cac5235c3119f71f213",
+}

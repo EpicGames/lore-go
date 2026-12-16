@@ -292,11 +292,21 @@ type LoreBranchMultipleInstanceEventData struct {
 type LoreBranchArchiveEventDataFFI struct {
 	/* Name of the archived branch. */
 	Name LoreString
+	/* Set when the archive changes the branch's names in the local store. */
+	Local uint8
+	/* Set when the remote accepted the archive of the branch, or on a dry run holds the branch
+	live. */
+	Remote uint8
 }
 
 type LoreBranchArchiveEventData struct {
 	/* Name of the archived branch. */
 	Name string
+	/* Set when the archive changes the branch's names in the local store. */
+	Local bool
+	/* Set when the remote accepted the archive of the branch, or on a dry run holds the branch
+	live. */
+	Remote bool
 }
 type LoreBranchListBeginEventDataFFI struct {
 	/* Location the listed branches come from. */
@@ -322,7 +332,7 @@ type LoreBranchListEntryEventDataFFI struct {
 	Stack LoreBranchPointArrayFFI
 	/* Identifier of the user who created the branch. */
 	Creator LoreString
-	/* Creation time of the branch as a timestamp. */
+	/* Branch creation time in milliseconds since the Unix epoch, or zero if unavailable. */
 	Created uint64
 	/* Set when this branch is the current branch. */
 	IsCurrent uint8
@@ -345,7 +355,7 @@ type LoreBranchListEntryEventData struct {
 	Stack LoreBranchPointArray
 	/* Identifier of the user who created the branch. */
 	Creator string
-	/* Creation time of the branch as a timestamp. */
+	/* Branch creation time in milliseconds since the Unix epoch, or zero if unavailable. */
 	Created uint64
 	/* Set when this branch is the current branch. */
 	IsCurrent bool
@@ -404,7 +414,7 @@ type LoreBranchInfoEventDataFFI struct {
 	BranchPoint LoreHash
 	/* Identifier of the user who created the branch. */
 	Creator LoreString
-	/* Creation time of the branch as a timestamp. */
+	/* Branch creation time in milliseconds since the Unix epoch, or zero if unavailable. */
 	Created uint64
 	/* Stack of branch points this branch was created from. */
 	Stack LoreBranchPointArrayFFI
@@ -429,7 +439,7 @@ type LoreBranchInfoEventData struct {
 	BranchPoint LoreHash
 	/* Identifier of the user who created the branch. */
 	Creator string
-	/* Creation time of the branch as a timestamp. */
+	/* Branch creation time in milliseconds since the Unix epoch, or zero if unavailable. */
 	Created uint64
 	/* Stack of branch points this branch was created from. */
 	Stack LoreBranchPointArray
@@ -1354,7 +1364,7 @@ type LoreBranchUnprotectEventData struct {
 	Name string
 }
 type LoreFileInfoEventDataFFI struct {
-	/* Path of the file or directory. */
+	/* Path of the file or directory, spelled as its tree holds it, or as requested inside a link. */
 	Path LoreString
 	/* Context identifying the file or directory. */
 	Context LoreContext
@@ -1383,10 +1393,17 @@ type LoreFileInfoEventDataFFI struct {
 	LocalHash LoreHash
 	/* Size of the entry after filters are applied, in bytes. */
 	FilterSize uint64
+	/* Mount of the innermost link the entry is in or is, empty outside a link. */
+	LinkPath LoreString
+	/* Repository that link mounts, zero outside a link. */
+	LinkRepository LoreRepositoryId
+	/* Revision that link pins in the tree the entry is read from, the staged tree for an added
+	entry; zero outside a link. */
+	LinkRevision LoreHash
 }
 
 type LoreFileInfoEventData struct {
-	/* Path of the file or directory. */
+	/* Path of the file or directory, spelled as its tree holds it, or as requested inside a link. */
 	Path string
 	/* Context identifying the file or directory. */
 	Context LoreContext
@@ -1415,6 +1432,13 @@ type LoreFileInfoEventData struct {
 	LocalHash LoreHash
 	/* Size of the entry after filters are applied, in bytes. */
 	FilterSize uint64
+	/* Mount of the innermost link the entry is in or is, empty outside a link. */
+	LinkPath string
+	/* Repository that link mounts, zero outside a link. */
+	LinkRepository LoreRepositoryId
+	/* Revision that link pins in the tree the entry is read from, the staged tree for an added
+	entry; zero outside a link. */
+	LinkRevision LoreHash
 }
 type LoreFileDiffEventDataFFI struct {
 	/* Path of the file. */
@@ -2037,6 +2061,8 @@ type LoreLinkEntryEventDataFFI struct {
 	Revision LoreHash
 	/* Link flags. */
 	Flags uint32
+	/* Name of `branch` in the linked repository, empty where it cannot be read. */
+	BranchName LoreString
 }
 
 type LoreLinkEntryEventData struct {
@@ -2059,12 +2085,15 @@ type LoreLinkEntryEventData struct {
 	Revision LoreHash
 	/* Link flags. */
 	Flags uint32
+	/* Name of `branch` in the linked repository, empty where it cannot be read. */
+	BranchName string
 }
 type LoreLinkInfoEventDataFFI struct {
 	/* The link as `LinkEntry` reports it. */
 	Entry LoreLinkEntryEventDataFFI
-	/* Hash of the remote latest revision of the pinned branch, zero when the
-	remote was not consulted. */
+	/* Hash of the remote latest revision of the branch the link reads, zero when
+	the remote was not consulted. Where the linked repository lacks the branch a
+	link follows, that is the nearest branch it came from that the repository holds. */
 	RemoteRevision LoreHash
 	/* Staged change to the link itself. */
 	StagedState LoreLinkStagedState
@@ -2075,8 +2104,9 @@ type LoreLinkInfoEventDataFFI struct {
 type LoreLinkInfoEventData struct {
 	/* The link as `LinkEntry` reports it. */
 	Entry LoreLinkEntryEventData
-	/* Hash of the remote latest revision of the pinned branch, zero when the
-	remote was not consulted. */
+	/* Hash of the remote latest revision of the branch the link reads, zero when
+	the remote was not consulted. Where the linked repository lacks the branch a
+	link follows, that is the nearest branch it came from that the repository holds. */
 	RemoteRevision LoreHash
 	/* Staged change to the link itself. */
 	StagedState LoreLinkStagedState
@@ -2119,7 +2149,7 @@ type LoreLockFileStatusEventDataFFI struct {
 	Path LoreString
 	/* Identifier of the user that holds the lock. */
 	Owner LoreString
-	/* Timestamp recorded when the lock was acquired. */
+	/* Lock acquisition time in milliseconds since the Unix epoch, or zero if unavailable. */
 	LockedAt uint64
 }
 
@@ -2128,7 +2158,7 @@ type LoreLockFileStatusEventData struct {
 	Path string
 	/* Identifier of the user that holds the lock. */
 	Owner string
-	/* Timestamp recorded when the lock was acquired. */
+	/* Lock acquisition time in milliseconds since the Unix epoch, or zero if unavailable. */
 	LockedAt uint64
 }
 type LoreLockFileQueryBeginEventDataFFI struct {
@@ -2147,7 +2177,7 @@ type LoreLockFileQueryEventDataFFI struct {
 	Path LoreString
 	/* Identifier of the user that holds the lock. */
 	Owner LoreString
-	/* Timestamp recorded when the lock was acquired. */
+	/* Lock acquisition time in milliseconds since the Unix epoch, or zero if unavailable. */
 	LockedAt uint64
 }
 
@@ -2158,7 +2188,7 @@ type LoreLockFileQueryEventData struct {
 	Path string
 	/* Identifier of the user that holds the lock. */
 	Owner string
-	/* Timestamp recorded when the lock was acquired. */
+	/* Lock acquisition time in milliseconds since the Unix epoch, or zero if unavailable. */
 	LockedAt uint64
 }
 type LoreLockFileReleaseBeginEventDataFFI struct {
@@ -2414,10 +2444,15 @@ type LoreRepositoryInstanceEventDataFFI struct {
 	/* Non-zero if the registration no longer describes a live checkout: 1 when
 	the path no longer exists on disk, 2 when the path holds a repository
 	whose `.lore/instance` names a different instance (superseded by a
-	re-create or re-clone), 3 when the path holds no readable
+	re-create or re-clone, or in use where the path names another
+	directory), 3 when the path holds no readable
 	`.lore/instance` at all, 4 when the registration's data is missing from
 	the local store or malformed, which leaves every other field zero or empty */
 	Stale uint8
+	/* The VFS that serves the instance's working tree */
+	VfsType LoreRepositoryInstanceVfs
+	/* Whether the instance is mounted */
+	MountState LoreRepositoryInstanceMountState
 }
 
 type LoreRepositoryInstanceEventData struct {
@@ -2434,10 +2469,15 @@ type LoreRepositoryInstanceEventData struct {
 	/* Non-zero if the registration no longer describes a live checkout: 1 when
 	the path no longer exists on disk, 2 when the path holds a repository
 	whose `.lore/instance` names a different instance (superseded by a
-	re-create or re-clone), 3 when the path holds no readable
+	re-create or re-clone, or in use where the path names another
+	directory), 3 when the path holds no readable
 	`.lore/instance` at all, 4 when the registration's data is missing from
 	the local store or malformed, which leaves every other field zero or empty */
 	Stale bool
+	/* The VFS that serves the instance's working tree */
+	VfsType LoreRepositoryInstanceVfs
+	/* Whether the instance is mounted */
+	MountState LoreRepositoryInstanceMountState
 }
 type LoreRepositoryVerifyStateBeginEventDataFFI struct {
 	/* Placeholder field. The event carries no data. */
@@ -4639,8 +4679,8 @@ type LoreRevisionGraphInstanceEventDataFFI struct {
 	/* The instance's current revision. */
 	Revision LoreHash
 	/* 0 when the instance is live, 1 when the registered path no longer exists, 2 when the path
-	holds a different instance, which superseded this one, and 3 when the path holds no
-	readable checkout. */
+	holds a different instance, whether that one superseded this one or this one is in use
+	where the path names another directory, and 3 when the path holds no readable checkout. */
 	Stale uint8
 }
 
@@ -4658,8 +4698,8 @@ type LoreRevisionGraphInstanceEventData struct {
 	/* The instance's current revision. */
 	Revision LoreHash
 	/* 0 when the instance is live, 1 when the registered path no longer exists, 2 when the path
-	holds a different instance, which superseded this one, and 3 when the path holds no
-	readable checkout. */
+	holds a different instance, whether that one superseded this one or this one is in use
+	where the path names another directory, and 3 when the path holds no readable checkout. */
 	Stale bool
 }
 type LoreRevisionGraphRevisionEventDataFFI struct {
@@ -4793,18 +4833,18 @@ type LoreBranchMergeLinkPinResolvedEventData struct {
 	Resolution LoreLinkPinResolution
 }
 type LoreStoragePutStatsEventDataFFI struct {
-	/* Items the call ran. */
+	/* The call's items, those a cancel kept from starting included. */
 	Items uint64
-	/* Of `items`, those that failed. */
+	/* Of `items`, those that failed or that a cancel kept from starting. */
 	ItemsFailed uint64
 	/* What the call's fragment writes cost. */
 	Fragments LoreFragmentStatsDataFFI
 }
 
 type LoreStoragePutStatsEventData struct {
-	/* Items the call ran. */
+	/* The call's items, those a cancel kept from starting included. */
 	Items uint64
-	/* Of `items`, those that failed. */
+	/* Of `items`, those that failed or that a cancel kept from starting. */
 	ItemsFailed uint64
 	/* What the call's fragment writes cost. */
 	Fragments LoreFragmentStatsData
@@ -4897,6 +4937,44 @@ type LoreBranchScopeEventData struct {
 	/* Set where the branch isn't on the remote yet and the scope is the one it inherits from its
 	parent branch. */
 	Inherited bool
+}
+type LoreNotificationRepositoryRenamedEventDataFFI struct {
+	/* Name of the repository after the rename. */
+	Name LoreString
+	/* Name of the repository before the rename. Empty when the rename found the new name
+	already in place. */
+	PreviousName LoreString
+	/* Identifier of the user that renamed the repository. */
+	UserId LoreString
+}
+
+type LoreNotificationRepositoryRenamedEventData struct {
+	/* Name of the repository after the rename. */
+	Name string
+	/* Name of the repository before the rename. Empty when the rename found the new name
+	already in place. */
+	PreviousName string
+	/* Identifier of the user that renamed the repository. */
+	UserId string
+}
+type LoreFileUnmergeableEventDataFFI struct {
+	/* The file's path, relative to the repository root. */
+	Path LoreString
+	/* Set where the file is unmergeable. Clear where it is mergeable, and where `source` says
+	the extension list the file is left to can't be read. */
+	Unmergeable uint8
+	/* What decided it. */
+	Source LoreUnmergeableSource
+}
+
+type LoreFileUnmergeableEventData struct {
+	/* The file's path, relative to the repository root. */
+	Path string
+	/* Set where the file is unmergeable. Clear where it is mergeable, and where `source` says
+	the extension list the file is left to can't be read. */
+	Unmergeable bool
+	/* What decided it. */
+	Source LoreUnmergeableSource
 }
 
 func (e *LoreEventFFI) asProgressEventDataFFI() *LoreProgressEventDataFFI {
@@ -5939,6 +6017,14 @@ func (e *LoreEventFFI) asBranchScopeEventDataFFI() *LoreBranchScopeEventDataFFI 
 	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
 	return (*LoreBranchScopeEventDataFFI)(unionPtr)
 }
+func (e *LoreEventFFI) asNotificationRepositoryRenamedEventDataFFI() *LoreNotificationRepositoryRenamedEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreNotificationRepositoryRenamedEventDataFFI)(unionPtr)
+}
+func (e *LoreEventFFI) asFileUnmergeableEventDataFFI() *LoreFileUnmergeableEventDataFFI {
+	unionPtr := unsafe.Add(unsafe.Pointer(e), loreEventUnionOffset)
+	return (*LoreFileUnmergeableEventDataFFI)(unionPtr)
+}
 
 func (e *LoreEventFFI) GetData() any {
 	switch e.Tag {
@@ -6462,6 +6548,10 @@ func (e *LoreEventFFI) GetData() any {
 		return e.asScopeArchiveEventDataFFI()
 	case LoreEventTag_BRANCH_SCOPE:
 		return e.asBranchScopeEventDataFFI()
+	case LoreEventTag_NOTIFICATION_REPOSITORY_RENAMED:
+		return e.asNotificationRepositoryRenamedEventDataFFI()
+	case LoreEventTag_FILE_UNMERGEABLE:
+		return e.asFileUnmergeableEventDataFFI()
 	default:
 		return nil
 	}
@@ -6555,7 +6645,9 @@ func (e *LoreBranchMultipleInstanceEventDataFFI) Clone() LoreBranchMultipleInsta
 }
 func (e *LoreBranchArchiveEventDataFFI) Clone() LoreBranchArchiveEventData {
 	return LoreBranchArchiveEventData{
-		Name: e.Name.Clone(),
+		Name:   e.Name.Clone(),
+		Local:  e.Local != 0,
+		Remote: e.Remote != 0,
 	}
 }
 func (e *LoreBranchListBeginEventDataFFI) Clone() LoreBranchListBeginEventData {
@@ -7008,20 +7100,23 @@ func (e *LoreBranchUnprotectEventDataFFI) Clone() LoreBranchUnprotectEventData {
 }
 func (e *LoreFileInfoEventDataFFI) Clone() LoreFileInfoEventData {
 	return LoreFileInfoEventData{
-		Path:         e.Path.Clone(),
-		Context:      e.Context,
-		Hash:         e.Hash,
-		IsFile:       e.IsFile != 0,
-		IsDir:        e.IsDir != 0,
-		FlagModified: e.FlagModified != 0,
-		FlagDeleted:  e.FlagDeleted != 0,
-		FlagAdded:    e.FlagAdded != 0,
-		FlagConflict: e.FlagConflict != 0,
-		Mode:         e.Mode,
-		Size:         e.Size,
-		LocalSize:    e.LocalSize,
-		LocalHash:    e.LocalHash,
-		FilterSize:   e.FilterSize,
+		Path:           e.Path.Clone(),
+		Context:        e.Context,
+		Hash:           e.Hash,
+		IsFile:         e.IsFile != 0,
+		IsDir:          e.IsDir != 0,
+		FlagModified:   e.FlagModified != 0,
+		FlagDeleted:    e.FlagDeleted != 0,
+		FlagAdded:      e.FlagAdded != 0,
+		FlagConflict:   e.FlagConflict != 0,
+		Mode:           e.Mode,
+		Size:           e.Size,
+		LocalSize:      e.LocalSize,
+		LocalHash:      e.LocalHash,
+		FilterSize:     e.FilterSize,
+		LinkPath:       e.LinkPath.Clone(),
+		LinkRepository: e.LinkRepository,
+		LinkRevision:   e.LinkRevision,
 	}
 }
 func (e *LoreFileDiffEventDataFFI) Clone() LoreFileDiffEventData {
@@ -7295,6 +7390,7 @@ func (e *LoreLinkEntryEventDataFFI) Clone() LoreLinkEntryEventData {
 		Tracking:   e.Tracking != 0,
 		Revision:   e.Revision,
 		Flags:      e.Flags,
+		BranchName: e.BranchName.Clone(),
 	}
 }
 func (e *LoreLinkInfoEventDataFFI) Clone() LoreLinkInfoEventData {
@@ -7455,6 +7551,8 @@ func (e *LoreRepositoryInstanceEventDataFFI) Clone() LoreRepositoryInstanceEvent
 		Branch:     e.Branch,
 		Revision:   e.Revision,
 		Stale:      e.Stale != 0,
+		VfsType:    e.VfsType,
+		MountState: e.MountState,
 	}
 }
 func (e *LoreRepositoryVerifyStateBeginEventDataFFI) Clone() LoreRepositoryVerifyStateBeginEventData {
@@ -8355,6 +8453,20 @@ func (e *LoreBranchScopeEventDataFFI) Clone() LoreBranchScopeEventData {
 		Scope:     e.Scope,
 		Name:      e.Name.Clone(),
 		Inherited: e.Inherited != 0,
+	}
+}
+func (e *LoreNotificationRepositoryRenamedEventDataFFI) Clone() LoreNotificationRepositoryRenamedEventData {
+	return LoreNotificationRepositoryRenamedEventData{
+		Name:         e.Name.Clone(),
+		PreviousName: e.PreviousName.Clone(),
+		UserId:       e.UserId.Clone(),
+	}
+}
+func (e *LoreFileUnmergeableEventDataFFI) Clone() LoreFileUnmergeableEventData {
+	return LoreFileUnmergeableEventData{
+		Path:        e.Path.Clone(),
+		Unmergeable: e.Unmergeable != 0,
+		Source:      e.Source,
 	}
 }
 
@@ -9661,6 +9773,16 @@ func (e *LoreEventFFI) Clone() LoreEvent {
 		return LoreEvent{
 			Tag:  e.Tag,
 			Data: e.asBranchScopeEventDataFFI().Clone(),
+		}
+	case LoreEventTag_NOTIFICATION_REPOSITORY_RENAMED:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asNotificationRepositoryRenamedEventDataFFI().Clone(),
+		}
+	case LoreEventTag_FILE_UNMERGEABLE:
+		return LoreEvent{
+			Tag:  e.Tag,
+			Data: e.asFileUnmergeableEventDataFFI().Clone(),
 		}
 	default:
 		return LoreEvent{

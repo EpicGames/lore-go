@@ -5071,6 +5071,8 @@ type LoreString struct {
 	Length uint64  // uintptr_t
 }
 
+type LoreCancelToken uint32
+
 type LoreHash struct {
 	Data [32]uint8
 }

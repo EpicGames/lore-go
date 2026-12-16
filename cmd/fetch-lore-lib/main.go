@@ -12,7 +12,10 @@
 //  2. Otherwise download from LORE_RELEASE_BASE_URL, falling back to the
 //     build-time loreReleaseBaseURL constant in version.go (set by
 //     generator/generate.py from $LORE_RELEASE_BASE_URL). The URL is
-//     constructed as <base>/<dirVersion>/<artifactName>.
+//     constructed as <base>/<dirVersion>/<artifactName>. The URL and any
+//     redirect must be HTTPS (unless -allow-http), and the download must match
+//     the SHA-256 pinned for it in version.go (unless -allow-unverified and no
+//     pin exists).
 //
 // How the artifact is named and retrieved is controlled by two build-time
 // constants in version.go (see fetch_native_version.ji):
@@ -35,10 +38,14 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -314,45 +321,125 @@ func copyFile(src, dst string) error {
 	return nil
 }
 
-func download(url, destPath string) error {
-	resp, err := http.Get(url)
+// errInsecureURL reports a download URL or redirect target that is not HTTPS
+// while plain HTTP is not allowed.
+var errInsecureURL = errors.New("refusing a URL that is not HTTPS")
+
+// checkScheme accepts an HTTPS URL, and a plain HTTP one only if allowHTTP.
+func checkScheme(u *url.URL, allowHTTP bool) error {
+	if u.Scheme == "https" || (u.Scheme == "http" && allowHTTP) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s://%s", errInsecureURL, u.Scheme, u.Host)
+}
+
+// newFetcher returns a fetcher over transport (nil for the default) that
+// applies checkScheme to every URL and redirect target.
+func newFetcher(transport http.RoundTripper, allowHTTP bool) fetcher {
+	return fetcher{
+		client: &http.Client{
+			Transport: transport,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 10 {
+					return errors.New("stopped after 10 redirects")
+				}
+				return checkScheme(req.URL, allowHTTP)
+			},
+		},
+		allowHTTP: allowHTTP,
+	}
+}
+
+// errUnpinned reports a download for which the SDK holds no SHA-256 while
+// unverified downloads are not allowed.
+var errUnpinned = errors.New("no SHA-256 pinned for the artifact")
+
+// errChecksumMismatch reports a download whose SHA-256 differs from its pin.
+var errChecksumMismatch = errors.New("SHA-256 mismatch")
+
+// checkDigest compares the hex SHA-256 got against the pin want.
+func checkDigest(name, got, want string) error {
+	if got != want {
+		return fmt.Errorf("%w: %s has %s, want %s", errChecksumMismatch, name, got, want)
+	}
+	return nil
+}
+
+// fileSHA256 returns the hex SHA-256 of the file at path.
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("HTTP request failed: %w", err)
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// fetcher downloads release files.
+type fetcher struct {
+	client    *http.Client
+	allowHTTP bool
+}
+
+// download writes the body at rawURL to destPath and returns its hex SHA-256.
+func (f *fetcher) download(rawURL, destPath string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid URL: %w", err)
+	}
+	if err := checkScheme(u, f.allowHTTP); err != nil {
+		return "", err
+	}
+	resp, err := f.client.Get(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("HTTP request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, resp.Status)
+		return "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, resp.Status)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
-		return fmt.Errorf("failed to create directory: %w", err)
+		return "", fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	f, err := os.Create(destPath)
+	out, err := os.Create(destPath)
 	if err != nil {
-		return fmt.Errorf("failed to create file: %w", err)
+		return "", fmt.Errorf("failed to create file: %w", err)
 	}
-	defer f.Close()
 
-	written, err := io.Copy(f, resp.Body)
+	h := sha256.New()
+	written, err := io.Copy(io.MultiWriter(out, h), resp.Body)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
 	if err != nil {
-		return fmt.Errorf("failed to write file: %w", err)
+		return "", fmt.Errorf("failed to write file: %w", err)
 	}
 
 	fmt.Printf("  Written %d bytes\n", written)
-	return nil
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// downloadToTemp downloads url to a temp file and returns its path. The caller
-// is responsible for removing it.
-func downloadToTemp(url, pattern string) (string, error) {
-	tmp, err := os.CreateTemp("", pattern)
+// downloadVerified downloads rawURL to a new temp file in dir (the system temp
+// directory if empty) and checks it against the pin want, if any. It returns
+// the temp file's path, which the caller removes; on error nothing is left.
+func (f *fetcher) downloadVerified(rawURL, dir, pattern, want string) (string, error) {
+	tmp, err := os.CreateTemp(dir, pattern)
 	if err != nil {
 		return "", fmt.Errorf("failed to create temp file: %w", err)
 	}
 	tmp.Close()
-	if err := download(url, tmp.Name()); err != nil {
+	got, err := f.download(rawURL, tmp.Name())
+	if err == nil && want != "" {
+		err = checkDigest(rawURL, got, want)
+	}
+	if err != nil {
 		os.Remove(tmp.Name())
 		return "", err
 	}
@@ -443,9 +530,12 @@ func writeMember(r io.Reader, name, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("failed to create destination: %w", err)
 	}
-	defer out.Close()
-	written, err := io.Copy(out, r) //nolint:gosec // trusted release archive
+	written, err := io.Copy(out, r) //nolint:gosec // archive verified against its pin, or allowed unverified
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
 	if err != nil {
+		os.Remove(destPath)
 		return fmt.Errorf("failed to extract %s: %w", name, err)
 	}
 	fmt.Printf("  Extracted %s (%d bytes)\n", name, written)
@@ -474,11 +564,11 @@ func noExt(name string) string {
 	return strings.TrimSuffix(name, filepath.Ext(name))
 }
 
-// downloadOptional fetches url to destPath best-effort. License files may not
+// downloadOptional fetches rawURL to destPath best-effort. License files may not
 // exist for every build, so a missing file (or any download error) is logged
 // and ignored rather than failing the run.
-func downloadOptional(url, destPath string) {
-	if err := download(url, destPath); err != nil {
+func (f *fetcher) downloadOptional(rawURL, destPath string) {
+	if _, err := f.download(rawURL, destPath); err != nil {
 		fmt.Printf("  (optional) %s not fetched: %v\n", filepath.Base(destPath), err)
 	}
 }
@@ -490,12 +580,162 @@ func downloadOptional(url, destPath string) {
 //     as <local-lib-basename>.THIRD-PARTY-NOTICES.txt (e.g. liblore.THIRD-PARTY-NOTICES.txt)
 //
 // Both are optional — a build typically ships one or the other.
-func fetchDirectLicenses(dirURL string, platform *platformInfo, outputDir string) {
-	downloadOptional(dirURL+"/Lore_Licenses.txt", filepath.Join(outputDir, "Lore_Licenses.txt"))
+func (f *fetcher) fetchDirectLicenses(dirURL string, platform *platformInfo, outputDir string) {
+	f.downloadOptional(dirURL+"/Lore_Licenses.txt", filepath.Join(outputDir, "Lore_Licenses.txt"))
 
 	remoteNotices := noExt(platform.artifactName) + ".THIRD-PARTY-NOTICES.txt"
 	localNotices := noExt(platform.localName) + ".THIRD-PARTY-NOTICES.txt"
-	downloadOptional(dirURL+"/"+remoteNotices, filepath.Join(outputDir, localNotices))
+	f.downloadOptional(dirURL+"/"+remoteNotices, filepath.Join(outputDir, localNotices))
+}
+
+// installer installs one platform's library into outputDir from libPath, a
+// local file, or else from source, a release URL under dirURL. A download must
+// match the pin sha256, unless allowUnverified and there is no pin.
+type installer struct {
+	fetcher
+	platform        *platformInfo
+	outputDir       string
+	libPath         string
+	source          string
+	dirURL          string
+	tempDir         string // for the downloaded archive; empty for the system default
+	sha256          string
+	allowUnverified bool
+	fileVersion     string
+	target          string // GOOS/GOARCH, for messages
+}
+
+// marker returns the content of the version marker: the source, and for a
+// pinned download its pin, so that a library installed under another pin or
+// none is fetched again.
+func (in *installer) marker() string {
+	if in.libPath == "" && in.sha256 != "" {
+		return in.source + " sha256:" + in.sha256
+	}
+	return in.source
+}
+
+// installedOK reports whether the library at destPath may be kept: its marker
+// matches and, for a pinned direct download, the file still matches the pin.
+func (in *installer) installedOK(destPath string) bool {
+	if !checkVersion(in.outputDir, in.marker()) {
+		fmt.Printf("Lore library version mismatch or missing marker, refreshing\n")
+		return false
+	}
+	if in.libPath == "" && in.sha256 != "" && in.platform.archiveKind == "" {
+		got, err := fileSHA256(destPath)
+		if err != nil || got != in.sha256 {
+			fmt.Printf("Lore library does not match its SHA-256, refreshing\n")
+			return false
+		}
+	}
+	return true
+}
+
+// placeFile installs the temp file tmp as dest with mode 0644; on error it
+// removes tmp.
+func placeFile(tmp, dest string) error {
+	err := os.Chmod(tmp, 0o644)
+	if err == nil {
+		err = os.Rename(tmp, dest)
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("failed to install library: %w", err)
+	}
+	return nil
+}
+
+func (in *installer) install() error {
+	destPath := filepath.Join(in.outputDir, in.platform.localName)
+
+	if in.libPath == "" && in.sha256 == "" {
+		if !in.allowUnverified {
+			return fmt.Errorf("%w %s; generate the SDK with a pin for it in $LORE_ARTIFACT_SHA256SUMS, or pass -allow-unverified", errUnpinned, in.platform.artifactName)
+		}
+		fmt.Printf("Warning: no SHA-256 pinned for %s; installing it unverified\n", in.platform.artifactName)
+	}
+
+	// The marker records the source and pin rather than the version: builds
+	// from different branches or names can share a version.
+	if _, err := os.Stat(destPath); err == nil {
+		if in.installedOK(destPath) {
+			fmt.Printf("Lore library %s already present at %s\n", in.fileVersion, destPath)
+			return nil
+		}
+		os.Remove(destPath)
+	}
+	os.Remove(versionFilePath(in.outputDir))
+
+	if in.libPath != "" {
+		if _, err := os.Stat(in.libPath); err != nil {
+			return fmt.Errorf("LORE_LIB_PATH=%s: %w", in.libPath, err)
+		}
+		fmt.Printf("Copying Lore library from %s to %s\n", in.libPath, destPath)
+		if err := copyFile(in.libPath, destPath); err != nil {
+			return fmt.Errorf("copy failed: %w", err)
+		}
+	} else {
+		fmt.Printf("Downloading Lore %s for %s...\n", in.fileVersion, in.target)
+		fmt.Printf("  URL: %s\n", in.source)
+		fmt.Printf("  Destination: %s\n", destPath)
+		if err := os.MkdirAll(in.outputDir, 0o755); err != nil {
+			return fmt.Errorf("failed to create directory: %w", err)
+		}
+
+		if in.platform.archiveKind == "" {
+			tmp, err := in.downloadVerified(in.source, in.outputDir, ".lore-lib-*", in.sha256)
+			if err != nil {
+				return fmt.Errorf("download failed: %w", err)
+			}
+			if err := placeFile(tmp, destPath); err != nil {
+				return err
+			}
+			// License files ship as separate files alongside the library.
+			in.fetchDirectLicenses(in.dirURL, in.platform, in.outputDir)
+		} else {
+			tmp, err := in.downloadVerified(in.source, in.tempDir, "lore-lib-*."+in.platform.archiveKind, in.sha256)
+			if err != nil {
+				return fmt.Errorf("download failed: %w", err)
+			}
+			defer os.Remove(tmp)
+			// The library is extracted to a temp file and placed only once
+			// extraction succeeds.
+			lib, err := os.CreateTemp(in.outputDir, ".lore-lib-*")
+			if err != nil {
+				return fmt.Errorf("failed to create temp file: %w", err)
+			}
+			lib.Close()
+			defer os.Remove(lib.Name())
+			// License files are bundled inside the release archive: LICENSE.txt
+			// and THIRD-PARTY-NOTICES.txt in an open-source build,
+			// Lore_Licenses.txt in a private one.
+			dests := map[string]string{in.platform.member: lib.Name()}
+			for _, name := range []string{"LICENSE.txt", "Lore_Licenses.txt", "THIRD-PARTY-NOTICES.txt"} {
+				dests[name] = filepath.Join(in.outputDir, name)
+			}
+			found, err := extractMembers(tmp, in.platform.archiveKind, dests)
+			if err == nil && !found[in.platform.member] {
+				err = fmt.Errorf("member %s not found in archive", in.platform.member)
+			}
+			if err != nil {
+				err = fmt.Errorf("extract failed: %w", err)
+			} else {
+				err = placeFile(lib.Name(), destPath)
+			}
+			if err != nil {
+				for name := range found {
+					os.Remove(dests[name])
+				}
+				return err
+			}
+		}
+	}
+
+	if err := writeVersion(in.outputDir, in.marker()); err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: failed to write version marker: %v\n", err)
+	}
+	return nil
 }
 
 func main() {
@@ -508,6 +748,10 @@ func main() {
 	}
 	arm64Build := flag.String("linux-arm64-build", defaultArm64Build,
 		"linux/arm64 library: auto, generic (any arm64 CPU) or graviton (Graviton3+/Neoverse V1+ only)")
+	allowHTTP := flag.Bool("allow-http", os.Getenv("LORE_ALLOW_HTTP") == "1",
+		"allow plain HTTP downloads and redirects, for a local or test source (default $LORE_ALLOW_HTTP=1)")
+	allowUnverified := flag.Bool("allow-unverified", os.Getenv("LORE_ALLOW_UNVERIFIED") == "1",
+		"install a download for which the SDK pins no SHA-256 (default $LORE_ALLOW_UNVERIFIED=1)")
 	flag.Parse()
 
 	cfg := bakedConfig()
@@ -536,10 +780,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	destPath := filepath.Join(*outputDir, platform.localName)
-
-	source := libPath
-	var dirURL string
+	in := &installer{
+		fetcher:         newFetcher(nil, *allowHTTP),
+		platform:        platform,
+		outputDir:       *outputDir,
+		libPath:         libPath,
+		source:          libPath,
+		sha256:          loreArtifactSHA256[platform.artifactName],
+		allowUnverified: *allowUnverified,
+		fileVersion:     fileVersion,
+		target:          *targetOS + "/" + *targetArch,
+	}
 	if libPath == "" {
 		baseURL := os.Getenv("LORE_RELEASE_BASE_URL")
 		if baseURL == "" {
@@ -550,72 +801,16 @@ func main() {
 				"Error: no Lore release base URL configured. Set LORE_RELEASE_BASE_URL or rebuild the SDK with $LORE_RELEASE_BASE_URL set.")
 			os.Exit(1)
 		}
-		dirURL = fmt.Sprintf("%s/%s", strings.TrimRight(baseURL, "/"), cfg.dirVersion())
-		source = fmt.Sprintf("%s/%s", dirURL, platform.artifactName)
-	}
-
-	// The marker records the source rather than the version: builds from
-	// different branches or names can share a version.
-	if _, err := os.Stat(destPath); err == nil {
-		if checkVersion(*outputDir, source) {
-			fmt.Printf("Lore library %s already present at %s\n", fileVersion, destPath)
-			return
-		}
-		fmt.Printf("Lore library version mismatch or missing marker, refreshing\n")
-		os.Remove(destPath)
-	}
-
-	if libPath != "" {
-		if _, err := os.Stat(libPath); err != nil {
-			fmt.Fprintf(os.Stderr,
-				"Error: LORE_LIB_PATH=%s: %v\n", libPath, err)
-			os.Exit(1)
-		}
-		fmt.Printf("Copying Lore library from %s to %s\n", libPath, destPath)
-		if err := copyFile(libPath, destPath); err != nil {
-			fmt.Fprintf(os.Stderr, "Copy failed: %v\n", err)
-			os.Exit(1)
-		}
-	} else {
-		fmt.Printf("Downloading Lore %s for %s/%s...\n", fileVersion, *targetOS, *targetArch)
-		fmt.Printf("  URL: %s\n", source)
-		fmt.Printf("  Destination: %s\n", destPath)
-
-		if platform.archiveKind == "" {
-			if err := download(source, destPath); err != nil {
-				fmt.Fprintf(os.Stderr, "Download failed: %v\n", err)
-				os.Exit(1)
-			}
-			// License files ship as separate files alongside the library.
-			fetchDirectLicenses(dirURL, platform, *outputDir)
-		} else {
-			tmp, err := downloadToTemp(source, "lore-lib-*."+platform.archiveKind)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Download failed: %v\n", err)
-				os.Exit(1)
-			}
-			defer os.Remove(tmp)
-			// License files are bundled inside the release archive: LICENSE.txt
-			// and THIRD-PARTY-NOTICES.txt in an open-source build,
-			// Lore_Licenses.txt in a private one.
-			dests := map[string]string{platform.member: destPath}
-			for _, name := range []string{"LICENSE.txt", "Lore_Licenses.txt", "THIRD-PARTY-NOTICES.txt"} {
-				dests[name] = filepath.Join(*outputDir, name)
-			}
-			found, err := extractMembers(tmp, platform.archiveKind, dests)
-			if err == nil && !found[platform.member] {
-				err = fmt.Errorf("member %s not found in archive", platform.member)
-			}
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Extract failed: %v\n", err)
-				os.Exit(1)
-			}
+		in.dirURL = fmt.Sprintf("%s/%s", strings.TrimRight(baseURL, "/"), cfg.dirVersion())
+		in.source = fmt.Sprintf("%s/%s", in.dirURL, platform.artifactName)
+		if *allowHTTP {
+			fmt.Println("Warning: plain HTTP is allowed; the download is not protected in transit")
 		}
 	}
 
-	if err := writeVersion(*outputDir, source); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to write version marker: %v\n", err)
+	if err := in.install(); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
 	}
-
 	fmt.Printf("Successfully obtained Lore library %s\n", fileVersion)
 }

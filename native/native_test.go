@@ -3890,3 +3890,53 @@ func TestLoreRepositoryStatusParallel(t *testing.T) {
 		t.Errorf("expected all %d parallel calls to produce file events, got %d", calls, withFileEvents)
 	}
 }
+
+func TestCancelToken(t *testing.T) {
+	globals := setupTestRepository(t)
+
+	token, err := CancelTokenCreate()
+	if err != nil {
+		t.Fatalf("CancelTokenCreate failed: %v", err)
+	}
+	if token == 0 {
+		t.Fatal("CancelTokenCreate returned 0")
+	}
+	defer func() {
+		if err := CancelTokenDestroy(token); err != nil {
+			t.Errorf("CancelTokenDestroy failed: %v", err)
+		}
+	}()
+
+	if err := Cancel(token); err != nil {
+		t.Fatalf("Cancel failed: %v", err)
+	}
+
+	globals.CancelToken = token
+	args, cleanupArgs := types.NewLoreBranchListArgs(types.LoreBranchListArgs{})
+	defer cleanupArgs()
+
+	var completeErrorCode types.LoreErrorCode
+	var sawComplete bool
+	result, err := BranchList(&globals, &args, &types.LoreEventCallbackConfig{
+		Callback: func(event *types.LoreEventFFI, userContext uint64) {
+			if event.Tag == types.LoreEventTag_COMPLETE {
+				if data, ok := event.GetData().(*types.LoreCompleteEventDataFFI); ok {
+					sawComplete = true
+					completeErrorCode = types.LoreErrorCode(data.Error.ErrorCode)
+				}
+			}
+		},
+	})
+	if err != nil {
+		t.Fatalf("BranchList returned unexpected error: %v", err)
+	}
+	if types.LoreErrorCode(result) != types.LoreErrorCode_CANCELLED {
+		t.Errorf("BranchList return code = %d, want %d (CANCELLED)", result, types.LoreErrorCode_CANCELLED)
+	}
+	if !sawComplete {
+		t.Fatal("COMPLETE event was not received")
+	}
+	if completeErrorCode != types.LoreErrorCode_CANCELLED {
+		t.Errorf("COMPLETE error code = %d, want %d (CANCELLED)", completeErrorCode, types.LoreErrorCode_CANCELLED)
+	}
+}

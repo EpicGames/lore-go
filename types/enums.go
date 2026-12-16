@@ -51,6 +51,24 @@ const (
 	LoreLinkStagedState_MODIFIED LoreLinkStagedState = 3
 )
 
+type LoreRepositoryInstanceVfs int32
+
+const (
+	LoreRepositoryInstanceVfs_UNKNOWN    LoreRepositoryInstanceVfs = 0
+	LoreRepositoryInstanceVfs_NONE       LoreRepositoryInstanceVfs = 1
+	LoreRepositoryInstanceVfs_SWFS       LoreRepositoryInstanceVfs = 2
+	LoreRepositoryInstanceVfs_FUSE       LoreRepositoryInstanceVfs = 3
+	LoreRepositoryInstanceVfs_UNREADABLE LoreRepositoryInstanceVfs = 4
+)
+
+type LoreRepositoryInstanceMountState int32
+
+const (
+	LoreRepositoryInstanceMountState_UNKNOWN     LoreRepositoryInstanceMountState = 0
+	LoreRepositoryInstanceMountState_MOUNTED     LoreRepositoryInstanceMountState = 1
+	LoreRepositoryInstanceMountState_NOT_MOUNTED LoreRepositoryInstanceMountState = 2
+)
+
 type LoreNodeType int32
 
 const (
@@ -129,6 +147,8 @@ const (
 	LoreErrorCode_MAX_HISTORY_SEARCH_DEPTH     LoreErrorCode = 119
 	LoreErrorCode_INEFFICIENT_COMPRESSION      LoreErrorCode = 120
 	LoreErrorCode_SHUT_DOWN                    LoreErrorCode = 193
+	LoreErrorCode_CALLS_STILL_RUNNING          LoreErrorCode = 194
+	LoreErrorCode_SHUT_DOWN_IN_CALLBACK        LoreErrorCode = 195
 	LoreErrorCode_INTERNAL                     LoreErrorCode = -1
 )
 
@@ -185,12 +205,29 @@ const (
 	LoreLinkPinResolution_THEIRS LoreLinkPinResolution = 1
 )
 
+type LoreUnmergeableSource int32
+
+const (
+	LoreUnmergeableSource_NEITHER          LoreUnmergeableSource = 0
+	LoreUnmergeableSource_FILE             LoreUnmergeableSource = 1
+	LoreUnmergeableSource_EXTENSION_LIST   LoreUnmergeableSource = 2
+	LoreUnmergeableSource_LIST_UNAVAILABLE LoreUnmergeableSource = 3
+)
+
 type LoreAuthMode int32
 
 const (
 	LoreAuthMode_AUTO LoreAuthMode = 0
 	LoreAuthMode_GRPC LoreAuthMode = 1
 	LoreAuthMode_OIDC LoreAuthMode = 2
+)
+
+type LoreUnmergeableDecision int32
+
+const (
+	LoreUnmergeableDecision_UNMERGEABLE LoreUnmergeableDecision = 1
+	LoreUnmergeableDecision_MERGEABLE   LoreUnmergeableDecision = 2
+	LoreUnmergeableDecision_AUTO        LoreUnmergeableDecision = 3
 )
 
 type LoreVfsType int32
@@ -509,4 +546,6 @@ const (
 	LoreEventTag_SCOPE_RENAME                                   LoreEventTag = 258
 	LoreEventTag_SCOPE_ARCHIVE                                  LoreEventTag = 259
 	LoreEventTag_BRANCH_SCOPE                                   LoreEventTag = 260
+	LoreEventTag_NOTIFICATION_REPOSITORY_RENAMED                LoreEventTag = 261
+	LoreEventTag_FILE_UNMERGEABLE                               LoreEventTag = 262
 )
